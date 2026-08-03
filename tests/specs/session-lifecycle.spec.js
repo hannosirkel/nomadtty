@@ -9,8 +9,63 @@
  */
 
 const { test, expect } = require('@playwright/test');
+const http = require('http');
+const net = require('net');
+const path = require('path');
+const { spawn } = require('child_process');
 const { BASE_URL } = require('../helpers/env');
 const { apiCloseAllSessions, sessionRow } = require('../helpers/session-manager');
+
+const SESSION_MANAGER_SCRIPT = path.join(__dirname, '..', '..', 'server', 'session-manager.js');
+
+async function reservePort() {
+  const listener = net.createServer();
+  await new Promise((resolve, reject) => {
+    listener.once('error', reject);
+    listener.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = listener.address();
+  await new Promise((resolve) => listener.close(resolve));
+  return port;
+}
+
+async function requestStatus(host, port) {
+  return new Promise((resolve, reject) => {
+    const request = http.get({ host, port, path: '/api/sessions' }, (response) => {
+      response.resume();
+      response.once('end', () => resolve(response.statusCode));
+    });
+    request.once('error', reject);
+  });
+}
+
+async function waitForStatus(host, port) {
+  const deadline = Date.now() + 10000;
+  let lastError;
+  while (Date.now() < deadline) {
+    try {
+      return await requestStatus(host, port);
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+  throw lastError;
+}
+
+function startSessionManager(port, host) {
+  const env = { ...process.env, SESSION_MANAGER_PORT: String(port) };
+  if (host === undefined) delete env.SESSION_MANAGER_HOST;
+  else env.SESSION_MANAGER_HOST = host;
+  return spawn(process.execPath, [SESSION_MANAGER_SCRIPT], { env, stdio: 'ignore' });
+}
+
+async function stopSessionManager(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  child.kill('SIGTERM');
+  await exited;
+}
 
 test.beforeEach(async ({ request }) => {
   // Each test asserts on the full list state, so start from a known-empty registry.
@@ -19,6 +74,24 @@ test.beforeEach(async ({ request }) => {
 
 test.afterEach(async ({ request }) => {
   await apiCloseAllSessions(request);
+});
+
+test('session manager binds to the configured host and defaults to loopback', async () => {
+  const defaultPort = await reservePort();
+  const defaultManager = startSessionManager(defaultPort);
+  try {
+    expect(await waitForStatus('127.0.0.1', defaultPort)).toBe(200);
+  } finally {
+    await stopSessionManager(defaultManager);
+  }
+
+  const configuredPort = await reservePort();
+  const configuredManager = startSessionManager(configuredPort, '127.0.0.2');
+  try {
+    expect(await waitForStatus('127.0.0.2', configuredPort)).toBe(200);
+  } finally {
+    await stopSessionManager(configuredManager);
+  }
 });
 
 test('shows the empty state when no sessions are open', async ({ page }) => {

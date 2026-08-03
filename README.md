@@ -126,7 +126,8 @@ All options are env vars — no config file to hand-edit before install:
 | `MCP_AUTH_TOKEN` | auto-generated | Bearer token for the MCP server; preserved across re-runs unless overridden |
 | `MCP_PORT` | `4200` | MCP server port |
 | `MCP_HOST` | `0.0.0.0` | MCP server bind address — set `127.0.0.1` for local-only access |
-| `SESSION_MANAGER_PORT` | `4000` | Session Manager port (loopback-only) |
+| `SESSION_MANAGER_PORT` | `4000` | Session Manager port |
+| `SESSION_MANAGER_HOST` | `127.0.0.1` | Session Manager bind address — keep loopback unless a reverse proxy on another local address requires otherwise |
 | `NOMADTTY_TLS` | `none` | `certbot` obtains a Let's Encrypt cert (requires `NOMADTTY_HOST` + `NOMADTTY_TLS_EMAIL`, a real DNS record, and port 80 reachable from the internet) |
 | `NOMADTTY_TLS_EMAIL` | _(none)_ | Contact email for Let's Encrypt (required with `NOMADTTY_TLS=certbot`) |
 | `NOMADTTY_BASIC_AUTH` | _(none)_ | `user:password` — adds nginx Basic Auth in front of the UI, independent of `MCP_AUTH_TOKEN` |
@@ -254,6 +255,7 @@ MCP_AUTH_TOKEN=$(openssl rand -hex 32)
 MCP_PORT=4200
 MCP_HOST=0.0.0.0
 SESSION_MANAGER_PORT=4000
+SESSION_MANAGER_HOST=127.0.0.1
 EOF
 sudo chmod 600 /etc/nomadtty/nomadtty.env
 ```
@@ -280,7 +282,7 @@ graph LR
 
     subgraph server ["Linux server — one nomadtty systemd service / container"]
         Nginx["nginx :80\nHTTP reverse proxy"]
-        SM["Session Manager\n:4000, 127.0.0.1 only\nserver/session-manager.js"]
+        SM["Session Manager\n:4000, SESSION_MANAGER_HOST\n(default 127.0.0.1)\nserver/session-manager.js"]
         MCP["MCP server\n:4200 (bearer-token auth)\nserver/mcp/**"]
         TTYD["ttyd (per session)\n127.0.0.1, dynamic port"]
         TMUX["tmux\nnamed per session"]
@@ -324,7 +326,7 @@ gated by its own bearer-token authentication — see
 
 ```
                 node server/main.js  (one process, two listeners)
-                ├── Session Manager   127.0.0.1:4000   (UI/API, no auth — loopback only)
+                ├── Session Manager   SESSION_MANAGER_HOST:4000 (default 127.0.0.1; UI/API, no auth)
                 │     ├─ GET  /                        Session Manager UI (screenshot below)
                 │     ├─ */api/sessions[/:id]           create / list / close
                 │     ├─ GET  /kb.js                    mobile toolbar (shared with the legacy model)
@@ -550,7 +552,7 @@ This starts two listeners in one process:
 
 | Listener | Default bind | Purpose |
 |---|---|---|
-| Session Manager | `127.0.0.1:4000` | Multi-session UI/API + terminal reverse proxy (no auth — loopback only) |
+| Session Manager | `SESSION_MANAGER_HOST:4000` (default `127.0.0.1:4000`) | Multi-session UI/API + terminal reverse proxy (no auth; loopback by default) |
 | MCP server | `0.0.0.0:4200` | Terminal-control tools for AI agents (bearer-token auth **required**) |
 
 The MCP server refuses to start bound to a non-loopback address without

@@ -34,10 +34,11 @@ const { URL } = require('url');
 const tmuxLib = require('./mcp/tmux');
 
 const PORT = parseInt(process.env.SESSION_MANAGER_PORT || '4000', 10);
+const HOST = process.env.SESSION_MANAGER_HOST || '127.0.0.1';
 const TTYD_BASE_PORT = parseInt(process.env.TTYD_BASE_PORT || '47900', 10);
 /* Caps a single copy-scroll request's line count -- not a security boundary
-   (this API is loopback-only, same trust level as the rest of it), just
-   hygiene against a buggy/runaway client sending an absurd -N value. */
+   (the API is loopback-only when SESSION_MANAGER_HOST uses its default),
+   just hygiene against a buggy/runaway client sending an absurd -N value. */
 const SCROLL_LINES_MAX = parseInt(process.env.SESSION_MANAGER_SCROLL_LINES_MAX || '200', 10);
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const KB_JS_PATH = path.join(__dirname, '..', 'src', 'kb.js');
@@ -457,8 +458,8 @@ function shutdownAllSessions() {
  * of every subsystem is coordinated in one place rather than racing
  * multiple independent handlers for the same signal. */
 function start() {
-  server.listen(PORT, '127.0.0.1', () => {
-    console.log('NomadTTY session-manager listening on 127.0.0.1:' + PORT);
+  server.listen(PORT, HOST, () => {
+    console.log('NomadTTY session-manager listening on ' + HOST + ':' + PORT);
   });
   return server;
 }
