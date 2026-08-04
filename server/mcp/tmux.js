@@ -22,13 +22,24 @@ function tmux(args) {
   return execFileSync('tmux', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 }
 
-function listSessionNames() {
+function listSessionNamesWithStatus() {
   try {
-    return tmux(['list-sessions', '-F', '#{session_name}'])
-      .split('\n').map((name) => name.trim()).filter(Boolean);
-  } catch (_error) {
-    return [];
+    return {
+      names: tmux(['list-sessions', '-F', '#{session_name}'])
+        .split('\n').map((name) => name.trim()).filter(Boolean),
+      available: true,
+    };
+  } catch (error) {
+    /* `tmux list-sessions` exits 1 when no server exists. That is an
+       authoritative empty listing; other failures (for example an execution
+       error) leave callers unable to safely infer anything about sessions. */
+    const noServer = error.status === 1 && /(?:no server running|error connecting to .*\(No such file or directory\))/.test(String(error.stderr || ''));
+    return { names: [], available: noServer };
   }
+}
+
+function listSessionNames() {
+  return listSessionNamesWithStatus().names;
 }
 
 /* Copy-mode commands (below) are driven from a fresh, one-shot `tmux <cmd>`
@@ -443,7 +454,7 @@ function listeningSockets({ protocol = 'all' } = {}) {
 }
 
 module.exports = {
-  listSessionNames, paneExists, getPaneInfo, capturePane, captureFull, captureHead, captureTail,
+  listSessionNames, listSessionNamesWithStatus, paneExists, getPaneInfo, capturePane, captureFull, captureHead, captureTail,
   captureViewport, sendLiteral, sendEnter, sendNamedKeys, sendHexKeys,
   processTree, listeningSockets,
   isInCopyMode, enterCopyMode, exitCopyModeIfActive, scrollCopyMode, forgetPane,

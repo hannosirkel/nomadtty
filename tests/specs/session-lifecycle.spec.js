@@ -8,21 +8,19 @@
  * and there is no canvas-rendering timing concern here.
  */
 
-const { test, expect } = require('@playwright/test');
+const { test, expect, request: playwrightRequest } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const { BASE_URL } = require('../helpers/env');
-const { apiCloseAllSessions, sessionRow } = require('../helpers/session-manager');
+const {
+  apiCloseAllSessions, sessionRow, startManagedSessionManager,
+} = require('../helpers/session-manager');
 
-const EXTERNAL_TMUX_DISCOVERY_TAG = '@external-tmux-discovery';
-
-test.beforeEach(async ({ request }, testInfo) => {
-  if (testInfo.tags.includes(EXTERNAL_TMUX_DISCOVERY_TAG)) return;
+test.beforeEach(async ({ request }) => {
   // Each test asserts on the full list state, so start from a known-empty registry.
   await apiCloseAllSessions(request);
 });
 
-test.afterEach(async ({ request }, testInfo) => {
-  if (testInfo.tags.includes(EXTERNAL_TMUX_DISCOVERY_TAG)) return;
+test.afterEach(async ({ request }) => {
   await apiCloseAllSessions(request);
 });
 
@@ -107,19 +105,88 @@ test('the list refreshes on its own polling interval without a manual reload', a
   await expect(sessionRow(page, id).locator('.session-label')).toHaveText('poll-test');
 });
 
-test('discovers external tmux sessions', { tag: EXTERNAL_TMUX_DISCOVERY_TAG }, async ({ request }) => {
+test('discovers external tmux sessions', async () => {
+  const manager = await startManagedSessionManager();
   const externalName = 'external-' + Date.now() + '-' + process.pid;
+  let managedRequest;
   try {
-    execFileSync('tmux', ['new-session', '-d', '-s', externalName]);
+    execFileSync('tmux', ['new-session', '-d', '-s', externalName], { env: manager.tmuxEnv });
+    managedRequest = await playwrightRequest.newContext({ baseURL: manager.baseUrl });
 
-    const res = await request.get(`${BASE_URL}/api/sessions`);
+    const res = await managedRequest.get('/api/sessions');
     const { sessions } = await res.json();
     expect(sessions.filter((session) => session.label === externalName)).toHaveLength(1);
   } finally {
+    await managedRequest?.dispose();
     try {
-      execFileSync('tmux', ['kill-session', '-t', externalName], { stdio: 'ignore' });
+      execFileSync('tmux', ['kill-session', '-t', externalName], { env: manager.tmuxEnv, stdio: 'ignore' });
     } catch (_error) {
       // The test may have already cleaned up the session through the API.
     }
+    await manager.stop();
+  }
+});
+
+test('removes externally ended tmux sessions', async () => {
+  const manager = await startManagedSessionManager();
+  const externalName = 'external-ended-' + Date.now() + '-' + process.pid;
+  let managedRequest;
+  try {
+    execFileSync('tmux', ['new-session', '-d', '-s', externalName], { env: manager.tmuxEnv });
+    managedRequest = await playwrightRequest.newContext({ baseURL: manager.baseUrl });
+
+    const discovered = await managedRequest.get('/api/sessions');
+    const { sessions } = await discovered.json();
+    const entry = sessions.find((session) => session.label === externalName);
+    expect(entry).toBeDefined();
+
+    execFileSync('tmux', ['kill-session', '-t', externalName], { env: manager.tmuxEnv, stdio: 'ignore' });
+
+    const relisted = await managedRequest.get('/api/sessions');
+    const { sessions: afterEnd } = await relisted.json();
+    expect(afterEnd.find((session) => session.id === entry.id)).toBeUndefined();
+
+    const proxy = await managedRequest.get('/term/' + entry.id + '/');
+    expect(proxy.status()).toBe(404);
+  } finally {
+    await managedRequest?.dispose();
+    try {
+      execFileSync('tmux', ['kill-session', '-t', externalName], { env: manager.tmuxEnv, stdio: 'ignore' });
+    } catch (_error) {
+      // The session was deliberately ended above.
+    }
+    await manager.stop();
+  }
+});
+
+test('keeps managed sessions when tmux listing is unavailable', async () => {
+  const manager = await startManagedSessionManager();
+  const externalName = 'external-unavailable-' + Date.now() + '-' + process.pid;
+  let managedRequest;
+  try {
+    execFileSync('tmux', ['new-session', '-d', '-s', externalName], { env: manager.tmuxEnv });
+    managedRequest = await playwrightRequest.newContext({ baseURL: manager.baseUrl });
+
+    const discovered = await managedRequest.get('/api/sessions');
+    const { sessions } = await discovered.json();
+    const entry = sessions.find((session) => session.label === externalName);
+    expect(entry).toBeDefined();
+
+    manager.makeTmuxListingUnavailable();
+
+    const relisted = await managedRequest.get('/api/sessions');
+    const { sessions: afterUnavailable } = await relisted.json();
+    expect(afterUnavailable.find((session) => session.id === entry.id)).toBeDefined();
+
+    const proxy = await managedRequest.get('/term/' + entry.id + '/');
+    expect(proxy.status()).not.toBe(404);
+  } finally {
+    await managedRequest?.dispose();
+    try {
+      execFileSync('tmux', ['kill-session', '-t', externalName], { env: manager.tmuxEnv, stdio: 'ignore' });
+    } catch (_error) {
+      // The test may have failed before creating the private tmux session.
+    }
+    await manager.stop();
   }
 });

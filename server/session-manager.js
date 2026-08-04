@@ -158,7 +158,17 @@ function spawnSession(label) {
 
 function syncManagedTmuxSessions() {
   if (!SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS) return;
-  for (const tmuxName of tmuxLib.listSessionNames()) {
+  const tmuxSessions = tmuxLib.listSessionNamesWithStatus();
+  if (!tmuxSessions.available) return;
+  const liveTmuxNames = new Set(tmuxSessions.names);
+  for (const [id, entry] of sessions) {
+    if (liveTmuxNames.has(entry.tmuxName)) continue;
+    tmuxLib.forgetPane(entry.tmuxName);
+    if (entry.proc && entry.proc.exitCode === null) entry.proc.kill('SIGTERM');
+    usedPorts.delete(entry.port);
+    sessions.delete(id);
+  }
+  for (const tmuxName of liveTmuxNames) {
     if (Array.from(sessions.values()).some((session) => session.tmuxName === tmuxName)) continue;
     const id = genId();
     spawnTtydSession({

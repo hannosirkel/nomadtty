@@ -1,7 +1,98 @@
 'use strict';
 
+const http = require('http');
+const fs = require('fs');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+const { once } = require('events');
+const { spawn, execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
 const { BASE_URL } = require('./env');
+
+async function findAvailablePort() {
+  const listener = net.createServer();
+  listener.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const { port } = listener.address();
+  await new Promise((resolve) => listener.close(resolve));
+  return port;
+}
+
+async function waitForSessionManager(baseUrl, proc) {
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    if (proc.exitCode !== null) throw new Error('managed test session-manager exited before becoming ready');
+    try {
+      await new Promise((resolve, reject) => {
+        const req = http.get(baseUrl + '/api/sessions', (res) => {
+          res.resume();
+          res.statusCode === 200 ? resolve() : reject(new Error('unexpected status ' + res.statusCode));
+        });
+        req.on('error', reject);
+      });
+      return;
+    } catch (_error) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+  throw new Error('managed test session-manager did not become ready');
+}
+
+/**
+ * Starts an isolated manager configured to discover tmux sessions. Its
+ * private TMUX_TMPDIR keeps the test's opt-in discovery away from a user's
+ * normal tmux server and every unrelated session it may contain.
+ */
+async function startManagedSessionManager() {
+  const [port, ttydBasePort] = await Promise.all([findAvailablePort(), findAvailablePort()]);
+  const tmuxTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomadtty-managed-tmux-'));
+  const tmuxWrapperDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomadtty-tmux-wrapper-'));
+  const tmuxListingFailureFile = path.join(tmuxWrapperDir, 'fail-listing');
+  const realTmuxPath = execFileSync('which', ['tmux'], { encoding: 'utf8' }).trim();
+  const tmuxWrapperPath = path.join(tmuxWrapperDir, 'tmux');
+  fs.writeFileSync(tmuxWrapperPath, `#!${process.execPath}\n'use strict';\nconst fs = require('fs');\nconst { spawnSync } = require('child_process');\nif (process.argv[2] === 'list-sessions' && fs.existsSync(process.env.NOMADTTY_TMUX_LISTING_FAILURE_FILE)) process.exit(75);\nconst result = spawnSync(process.env.NOMADTTY_REAL_TMUX, process.argv.slice(2), { stdio: 'inherit' });\nprocess.exit(result.status === null ? 1 : result.status);\n`);
+  fs.chmodSync(tmuxWrapperPath, 0o755);
+  const baseUrl = 'http://127.0.0.1:' + port;
+  const proc = spawn(process.execPath, ['server/session-manager.js'], {
+    cwd: path.join(__dirname, '..', '..'),
+    env: {
+      ...process.env,
+      SESSION_MANAGER_PORT: String(port),
+      TTYD_BASE_PORT: String(ttydBasePort),
+      SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS: '1',
+      TMUX_TMPDIR: tmuxTmpDir,
+      PATH: tmuxWrapperDir + path.delimiter + process.env.PATH,
+      NOMADTTY_REAL_TMUX: realTmuxPath,
+      NOMADTTY_TMUX_LISTING_FAILURE_FILE: tmuxListingFailureFile,
+    },
+    stdio: 'ignore',
+  });
+  await waitForSessionManager(baseUrl, proc);
+
+  return {
+    baseUrl,
+    tmuxEnv: { ...process.env, TMUX_TMPDIR: tmuxTmpDir },
+    makeTmuxListingUnavailable() {
+      fs.writeFileSync(tmuxListingFailureFile, 'unavailable');
+    },
+    async stop() {
+      if (proc.exitCode === null) {
+        proc.kill('SIGTERM');
+        await Promise.race([
+          once(proc, 'exit'),
+          new Promise((resolve) => setTimeout(resolve, 3000)),
+        ]);
+        if (proc.exitCode === null) {
+          proc.kill('SIGKILL');
+          await once(proc, 'exit');
+        }
+      }
+      fs.rmSync(tmuxTmpDir, { recursive: true, force: true });
+      fs.rmSync(tmuxWrapperDir, { recursive: true, force: true });
+    },
+  };
+}
 
 /** GET /api/sessions — used for setup/teardown assertions, not as UI replacement. */
 async function apiListSessions(request) {
@@ -65,4 +156,5 @@ function sessionRow(page, id) {
 
 module.exports = {
   apiListSessions, apiCloseAllSessions, apiCreateSession, createSessionViaUi, waitForTerminalReady, sessionRow,
+  startManagedSessionManager,
 };
