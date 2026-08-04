@@ -19,6 +19,7 @@
 | Variable | Default | Used in |
 |----------|---------|---------|
 | `SESSION_MANAGER_PORT` | `4000` | `server/session-manager.js` |
+| `SESSION_MANAGER_HOST` | `127.0.0.1` | `server/session-manager.js` — Session Manager bind address; the default is loopback-only |
 | `TTYD_BASE_PORT` | `47900` | `server/session-manager.js` (per-session ttyd ports allocate upward from this) |
 | `TTYD_RENDERER_TYPE` | `dom` | `server/session-manager.js` — xterm.js renderer for spawned ttyd processes; dom is the default because WebGL renders incorrectly under headless/software-GPU environments and canvas draws glyphs at the wrong size at real mobile devicePixelRatio (see decision-log.md) |
 | `MCP_PORT` | `4200` | `server/mcp/index.js` |
@@ -33,7 +34,7 @@
 | `MCP_DENYLIST_ENABLED` | `1` (on) | `server/mcp/validation.js` — best-effort `type_command` destructive-pattern guard |
 | `MCP_DENYLIST_EXTRA` | *(none)* | `server/mcp/validation.js` — comma-separated extra regex sources |
 | `MCP_FOLLOW_MAX_SECONDS` | `30` | `server/mcp/tools.js` — max duration of `read_terminal_contents`'s `follow` streaming mode |
-| `SESSION_MANAGER_SCROLL_LINES_MAX` | `200` | `server/session-manager.js` — caps a single `/api/sessions/:id/copy-scroll` request's line count (hygiene, not a security boundary — this API is loopback-only) |
+| `SESSION_MANAGER_SCROLL_LINES_MAX` | `200` | `server/session-manager.js` — caps a single `/api/sessions/:id/copy-scroll` request's line count (hygiene, not a security boundary — the API is loopback-only with the default host) |
 | `SESSION_MANAGER_START_DIR` | deploy user's home dir (`os.homedir()`) | `server/session-manager.js` — working directory a brand-new tmux session's shell starts in (`tmux new-session -c`); falls back to the repo root if the configured/default directory doesn't exist |
 | `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS` | `0` | set to literal `1` to discover all tmux sessions visible to the service user; Close is destructive for every listed session |
 | `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN` | `0` | set to literal `1` to preserve tmux during backend shutdown; configure with all-session management for durable restarts |
