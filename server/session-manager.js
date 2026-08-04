@@ -94,13 +94,13 @@ function genId() {
  *
  * The tmux session itself is created here, up front, with `new-session
  * -d` (detached) -- NOT left for ttyd to create lazily on first browser
- * connect. ttyd only execs its wrapped command (`tmux new-session -A -s
+ * connect. ttyd only execs its wrapped command (`tmux attach-session -t
  * <id>`, below) once a client actually opens the WebSocket, so without
  * this the tmux session -- and therefore anything the MCP server's tools
  * operate on (see server/mcp/tmux.js) -- would not exist until a human
- * opened the terminal in a browser at least once. `-A` in ttyd's own
- * command then just attaches to the session created here rather than
- * creating a second one, so browser behavior is unchanged either way. */
+ * opened the terminal in a browser at least once. The attach command below
+ * targets exactly that pre-created session, so it cannot recreate one after
+ * it has ended. */
 function spawnTtydSession({ id, label, tmuxName, tmuxCommand }) {
   const port = allocatePort();
   const basePath = '/term/' + id + '/';
@@ -154,7 +154,7 @@ function spawnSession(label) {
     id,
     label,
     tmuxName: id,
-    tmuxCommand: ['new-session', '-A', '-s', id],
+    tmuxCommand: ['attach-session', '-t', id],
   });
 }
 

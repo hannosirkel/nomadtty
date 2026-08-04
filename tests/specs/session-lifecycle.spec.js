@@ -17,7 +17,7 @@ const os = require('os');
 const path = require('path');
 const { BASE_URL } = require('../helpers/env');
 const {
-  apiCloseAllSessions, sessionRow, startManagedSessionManager,
+  apiCloseAllSessions, sessionRow, startManagedSessionManager, waitForTerminalReady,
 } = require('../helpers/session-manager');
 
 async function findAvailablePort() {
@@ -404,6 +404,43 @@ test('kills tmux sessions by default on shutdown', async () => {
         execFileSync('tmux', ['kill-session', '-t', tmuxName], { env: manager.tmuxEnv, stdio: 'ignore' });
       } catch (_error) {
         // The session should already be absent after default shutdown.
+      }
+    }
+    await manager.stop();
+  }
+});
+test('returns the terminal view to the manager when its tmux session exits', async ({ browser }) => {
+  const manager = await startManagedSessionManager();
+  let page;
+  let id;
+  try {
+    page = await browser.newPage();
+    await page.goto(manager.baseUrl + '/');
+    await page.click('#new-session-btn');
+    await page.waitForURL(/\/term\/[a-f0-9]+\//);
+    id = new URL(page.url()).pathname.match(/\/term\/([a-f0-9]+)\//)[1];
+
+    await waitForTerminalReady(page);
+    execFileSync('tmux', ['kill-session', '-t', id], {
+      env: manager.tmuxEnv,
+      stdio: 'ignore',
+    });
+
+    await expect.poll(() => page.evaluate(async (terminalId) => {
+      const data = await (await fetch('/api/sessions')).json();
+      return data.sessions.some((session) => session.id === terminalId);
+    }, id)).toBe(false);
+    await expect(page).toHaveURL(manager.baseUrl + '/');
+  } finally {
+    await page?.close();
+    if (id) {
+      try {
+        execFileSync('tmux', ['kill-session', '-t', id], {
+          env: manager.tmuxEnv,
+          stdio: 'ignore',
+        });
+      } catch (_error) {
+        // The session was deliberately ended during the test.
       }
     }
     await manager.stop();

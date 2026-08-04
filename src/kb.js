@@ -553,5 +553,24 @@
      was closed/backgrounded mid-scroll (histMode itself is just an
      in-memory JS var, so it can't reflect that on its own). Harmless
      no-op if the pane was already live. */
+  /* ttyd can keep retrying its terminal transport after tmux has exited. Poll
+     the manager, which is the lifecycle authority, and return only when this
+     terminal ID has been removed. Transient API failures leave the page alone. */
+  var terminalExitRedirected = false;
+
+  function returnToManagerAfterTerminalExit() {
+    if (!SESSION_ID || terminalExitRedirected) return;
+    fetch('/api/sessions')
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.sessions)) return;
+        if (data.sessions.some(function (session) { return session.id === SESSION_ID; })) return;
+        terminalExitRedirected = true;
+        window.location.replace('/');
+      })
+      .catch(function () {});
+  }
+  setInterval(returnToManagerAfterTerminalExit, 1000);
+  returnToManagerAfterTerminalExit();
   postScroll({ action: 'exit' });
 })();
