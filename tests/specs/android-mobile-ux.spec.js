@@ -316,6 +316,10 @@ test('toolbar buttons ignore drag/scroll gestures but still register a genuine s
   await page.locator('#kb-c').tap();
   await page.click('.xterm-screen');
   await page.keyboard.press('c');
+  // Do not queue the next command until the PTY has echoed Ctrl-C: the
+  // WebSocket send is asynchronous, so a following keyboard.type() could
+  // otherwise race the control byte at the terminal boundary.
+  await expect.poll(() => capture.getOutput()).toContain('^C');
   await page.keyboard.type('echo genuine_tap_still_works');
   await page.keyboard.press('Enter');
   await capture.waitForOutputLine('genuine_tap_still_works');
