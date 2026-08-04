@@ -1,6 +1,6 @@
 # NomadTTY — Project Overview
 <!-- canonical source of truth | update this file first, then sync tool adapters -->
-<!-- last updated: 2026-07-30 -->
+<!-- last updated: 2026-08-04 -->
 
 ## Purpose
 NomadTTY is a mobile-friendly web terminal that wraps **ttyd** with a purpose-built
@@ -26,7 +26,7 @@ Dockerfile/install.sh still ran raw ttyd on the old port) meant every `docker ru
 |-----------|------|-----------------|
 | **ttyd** | Web terminal emulator (C binary), spawned per-session | Docker: apk `ttyd` 1.7.7-r0; install.sh: apt `ttyd` (MIT) |
 | **xterm.js** | Terminal front-end (bundled inside ttyd) | bundled (MIT) |
-| **tmux** | PTY multiplexer — persistent sessions, one per `terminal_id` | Docker: apk `tmux` 3.4-r1; install.sh: apt `tmux` (ISC) |
+| **tmux** | PTY multiplexer — persistent NomadTTY sessions, with opt-in discovery of the service user's existing sessions | Docker: apk `tmux` 3.4-r1; install.sh: apt `tmux` (ISC) |
 | **nginx** | Reverse proxy to the Session Manager (`127.0.0.1:4000`); no HTML rewriting | Docker: apk `nginx` 1.26.3-r0; install.sh: apt `nginx` (BSD-2) |
 | **bash** | Shell spawned by ttyd inside tmux | system |
 | **vanilla JS** | Toolbar (`src/kb.js`) — zero runtime dependencies | none |
@@ -64,7 +64,7 @@ Client (phone/tablet/desktop)              AI agent (MCP client)
                                     ttyd (per session, 127.0.0.1, dynamic port)
                                                 │
                                                 ▼
-                                    tmux (named per session, created eagerly)
+                                    tmux (created eagerly; optionally discovers existing sessions)
                                                 │
                                                 ▼
                                           persistent bash session
@@ -92,6 +92,21 @@ all — so they work whether or not any browser has ever opened that terminal.
 See `server/mcp/tmux.js` for the tmux primitives and why `#{cursor_y}`, not
 `#{pane_height}`, is used to find "the end of real content" (mistakes.md
 2026-07-29-008).
+
+### tmux management modes
+
+By default, the registry contains only sessions created by NomadTTY, and service
+shutdown kills their tmux sessions. Both policies are opt-in with a literal `1`:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS` | `0` | Discovers every tmux session visible to the service user and gives it a registry route ID. UI Join, REST, and MCP `list_sessions` use that same registry entry. |
+| `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN` | `0` | Stops only NomadTTY's ttyd proxies during backend shutdown, leaving the underlying tmux sessions alive. |
+
+`Close` is always destructive for every listed entry, including a discovered session:
+it kills that entry's tmux session before removing its proxy and registry state. For
+durable shutdown/restart behavior, configure **both** variables as `1`: preservation
+keeps sessions alive and all-session management rediscovers them after restart.
 
 ### Why the MCP server is a second port, not a route on the Session Manager
 The Session Manager server binds `127.0.0.1` only and has zero authentication

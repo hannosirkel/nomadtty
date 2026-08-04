@@ -1,6 +1,21 @@
 # NomadTTY — Decision Log
 <!-- canonical source of truth | newest entries first -->
-<!-- last updated: 2026-07-31 -->
+<!-- last updated: 2026-08-04 -->
+
+### [2026-08-04] tmux discovery and shutdown preservation are explicit, paired opt-ins
+- **Context**: Operators may already have useful tmux sessions under the NomadTTY
+  service user, but silently adopting them would make the UI/MCP Close action able to
+  destroy shells NomadTTY did not create. Conversely, preserving tmux on service
+  shutdown without rediscovery leaves surviving sessions unreachable after restart.
+- **Decision**: `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=1` opts the unified registry
+  into discovering all visible tmux sessions; it defaults to `0`. Discovered entries
+  receive ordinary route IDs and are identical to created entries for REST, UI Join,
+  and MCP `list_sessions`. `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN=1` separately
+  opts shutdown into retaining tmux sessions; it also defaults to `0`.
+- **Consequences**: Close is deliberately destructive for every listed session,
+  including discovered sessions, and kills its tmux session. Operators seeking durable
+  restarts must configure both variables to `1`; default deployments keep the prior
+  NomadTTY-only registry and reap tmux on shutdown.
 
 ## Entry Template
 ```

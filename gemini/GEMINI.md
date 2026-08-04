@@ -1,6 +1,6 @@
 # NomadTTY — Antigravity (Gemini) Global Rules
 <!-- adapter; canonical source of truth: docs/ai/ -->
-<!-- last updated: 2026-06-20 -->
+<!-- last updated: 2026-08-04 -->
 
 ## Session start (mandatory)
 Before planning or coding, read in this order:
@@ -13,10 +13,15 @@ Before planning or coding, read in this order:
 Then state: relevant rules, mistakes to avoid, constraining decisions, assumptions.
 
 ## What this project is
-NomadTTY: mobile-friendly web terminal. **ttyd** (C binary) wrapped by **nginx**
-which injects a touch keyboard toolbar (`src/kb.js`) via `sub_filter`. Persistent
-tmux sessions. Zero JS dependencies. No build step.
-Stack: vanilla JS · bash · nginx config · Docker · systemd.
+NomadTTY is a mobile-friendly, agent-friendly terminal. `server/main.js` runs the
+Session Manager UI/API and MCP server over one shared registry, spawning loopback-only
+ttyd proxies attached to persistent tmux sessions. Docker, install.sh, and systemd use
+this architecture; the toolbar remains dependency-free vanilla JS.
+
+`SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=1` opts into discovering the service user's
+existing tmux sessions; `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN=1` preserves tmux on
+shutdown. Both default to `0`; set both for durable restarts. Close is destructive for
+every listed session, including discovered sessions.
 
 ## Hard invariants
 - `--writable` must be in every ttyd ExecStart/CMD. (mistakes.md [2026-06-20-001])

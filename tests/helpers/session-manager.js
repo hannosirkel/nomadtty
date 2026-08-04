@@ -44,8 +44,11 @@ async function waitForSessionManager(baseUrl, proc) {
  * private TMUX_TMPDIR keeps the test's opt-in discovery away from a user's
  * normal tmux server and every unrelated session it may contain.
  */
-async function startManagedSessionManager() {
-  const [port, ttydBasePort] = await Promise.all([findAvailablePort(), findAvailablePort()]);
+async function startManagedSessionManager({ withMcp = false } = {}) {
+  const ports = await Promise.all([
+    findAvailablePort(), findAvailablePort(), ...(withMcp ? [findAvailablePort()] : []),
+  ]);
+  const [port, ttydBasePort, mcpPort] = ports;
   const tmuxTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomadtty-managed-tmux-'));
   const tmuxWrapperDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomadtty-tmux-wrapper-'));
   const tmuxListingFailureFile = path.join(tmuxWrapperDir, 'fail-listing');
@@ -54,7 +57,7 @@ async function startManagedSessionManager() {
   fs.writeFileSync(tmuxWrapperPath, `#!${process.execPath}\n'use strict';\nconst fs = require('fs');\nconst { spawnSync } = require('child_process');\nif (process.argv[2] === 'list-sessions' && fs.existsSync(process.env.NOMADTTY_TMUX_LISTING_FAILURE_FILE)) process.exit(75);\nconst result = spawnSync(process.env.NOMADTTY_REAL_TMUX, process.argv.slice(2), { stdio: 'inherit' });\nprocess.exit(result.status === null ? 1 : result.status);\n`);
   fs.chmodSync(tmuxWrapperPath, 0o755);
   const baseUrl = 'http://127.0.0.1:' + port;
-  const proc = spawn(process.execPath, ['server/session-manager.js'], {
+  const proc = spawn(process.execPath, [withMcp ? 'server/main.js' : 'server/session-manager.js'], {
     cwd: path.join(__dirname, '..', '..'),
     env: {
       ...process.env,
@@ -65,6 +68,11 @@ async function startManagedSessionManager() {
       PATH: tmuxWrapperDir + path.delimiter + process.env.PATH,
       NOMADTTY_REAL_TMUX: realTmuxPath,
       NOMADTTY_TMUX_LISTING_FAILURE_FILE: tmuxListingFailureFile,
+      ...(withMcp ? {
+        MCP_HOST: '127.0.0.1',
+        MCP_PORT: String(mcpPort),
+        MCP_AUTH_TOKEN: 'managed-mcp-test-token',
+      } : {}),
     },
     stdio: 'ignore',
   });
@@ -72,6 +80,8 @@ async function startManagedSessionManager() {
 
   return {
     baseUrl,
+    mcpBaseUrl: withMcp ? 'http://127.0.0.1:' + mcpPort : null,
+    mcpToken: withMcp ? 'managed-mcp-test-token' : null,
     tmuxEnv: { ...process.env, TMUX_TMPDIR: tmuxTmpDir },
     makeTmuxListingUnavailable() {
       fs.writeFileSync(tmuxListingFailureFile, 'unavailable');

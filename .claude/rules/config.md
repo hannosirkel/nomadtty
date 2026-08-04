@@ -1,6 +1,6 @@
 # Claude Code — Configuration Rules
 <!-- adapter; canonical source: docs/ai/engineering-rules.md (No-Hardcoding section) -->
-<!-- last updated: 2026-07-30 -->
+<!-- last updated: 2026-08-04 -->
 
 ## Environment variables — install.sh (installer-only, not read by server/** at runtime)
 | Variable | Default | Used in |
@@ -35,6 +35,8 @@
 | `MCP_FOLLOW_MAX_SECONDS` | `30` | `server/mcp/tools.js` — max duration of `read_terminal_contents`'s `follow` streaming mode |
 | `SESSION_MANAGER_SCROLL_LINES_MAX` | `200` | `server/session-manager.js` — caps a single `/api/sessions/:id/copy-scroll` request's line count (hygiene, not a security boundary — this API is loopback-only) |
 | `SESSION_MANAGER_START_DIR` | deploy user's home dir (`os.homedir()`) | `server/session-manager.js` — working directory a brand-new tmux session's shell starts in (`tmux new-session -c`); falls back to the repo root if the configured/default directory doesn't exist |
+| `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS` | `0` | set to literal `1` to discover all tmux sessions visible to the service user; Close is destructive for every listed session |
+| `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN` | `0` | set to literal `1` to preserve tmux during backend shutdown; configure with all-session management for durable restarts |
 
 **Resolved (2026-07-30):** `Dockerfile`/`install.sh`/`systemd/nomadtty.service` now install
 and run the Session Manager + MCP backend directly — see `docs/ai/decision-log.md`'s

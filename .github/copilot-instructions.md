@@ -1,6 +1,6 @@
 # NomadTTY — GitHub Copilot Instructions
 <!-- adapter; canonical source of truth: docs/ai/ -->
-<!-- last updated: 2026-06-20 -->
+<!-- last updated: 2026-08-04 -->
 
 ## Read this first
 Before suggesting any code or plan, read these files in order:
@@ -11,10 +11,15 @@ Before suggesting any code or plan, read these files in order:
 5. `docs/ai/session-start-checklist.md` — mandatory session ritual
 
 ## What this project is
-NomadTTY is a mobile-friendly web terminal: **ttyd** wrapped by **nginx** which
-injects a touch keyboard toolbar (`src/kb.js`) via `sub_filter`. Persistent
-sessions via **tmux**. Zero dependencies. No build step. Stack: vanilla JS,
-bash, nginx config, Docker, systemd.
+NomadTTY is a mobile-friendly, agent-friendly terminal. `server/main.js` runs the
+Session Manager UI/API and MCP server over one shared registry, spawning loopback-only
+ttyd proxies attached to persistent tmux sessions. Docker, install.sh, and systemd use
+this architecture; the toolbar remains dependency-free vanilla JS.
+
+`SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=1` opts into discovering the service user's
+existing tmux sessions; `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN=1` preserves tmux on
+shutdown. Both default to `0`; set both for durable restarts. Close is destructive for
+every listed session, including discovered sessions.
 
 ## Hard invariants — never violate
 - `--writable` must be in every ttyd ExecStart/CMD.

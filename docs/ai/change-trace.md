@@ -1,7 +1,24 @@
 # NomadTTY — Change Trace
 <!-- canonical source of truth | newest entries first -->
-<!-- last updated: 2026-07-31 -->
+<!-- last updated: 2026-08-04 -->
 <!-- add an entry for every notable change: what, why, affected areas, commit -->
+
+### [2026-08-04] Documented unified tmux management modes and proved UI/MCP parity
+- **Change**: Added isolated Playwright coverage for joining and destructively closing
+  a discovered external tmux session, plus MCP `list_sessions` parity with REST's
+  discovered route ID and label. Documented the opt-in
+  `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=1` discovery mode and the opt-in
+  `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN=1` preservation mode; both default to
+  `0`, and durable restart behavior requires both. Close remains destructive for every
+  listed session.
+- **Rationale**: Discovery broadens the set of user-owned tmux sessions exposed through
+  UI/API/MCP, so its routing parity and destructive authority must be explicit and
+  regression-tested.
+- **Affected areas**: `tests/specs/session-lifecycle.spec.js`,
+  `tests/specs/mcp-tools.spec.js`, `tests/helpers/session-manager.js`, `README.md`,
+  `.env.example`, `docs/ai/project-overview.md`, `docs/ai/decision-log.md`, and
+  policy-required configuration/architecture adapters.
+- **Related commit**: pending
 
 ### [2026-07-31] Corrected fix for the 2 CI-only mcp-tools.spec.js failures: a bash/readline line-wrap glitch, not slow CI hardware
 - **Timestamp**: 2026-07-31 UTC

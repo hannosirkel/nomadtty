@@ -1,6 +1,6 @@
 # NomadTTY — Claude Code Project Memory
 <!-- lean entrypoint; detailed rules in .claude/rules/; canonical truth in docs/ai/ -->
-<!-- last updated: 2026-07-29 -->
+<!-- last updated: 2026-08-04 -->
 
 ## Session start (mandatory — do this before anything else)
 1. Read `docs/ai/session-start-checklist.md` and follow every step.
@@ -8,18 +8,16 @@
 3. Read `docs/ai/decision-log.md` — understand existing decisions before making new ones.
 
 ## What this project is
-NomadTTY is a mobile-friendly web terminal, with two parallel deployment models (see
-`docs/ai/project-overview.md`'s ASSUMPTION note — they are not yet unified):
-1. **Legacy**: **ttyd** (C binary) wrapped by **nginx**, which injects a touch keyboard
-   toolbar (`src/kb.js`) via `sub_filter`. Sessions persist via **tmux**. Zero JS
-   dependencies; no build step. This is what `Dockerfile`/`install.sh` actually ship.
-2. **Session Manager + MCP** (`server/**`): a Node backend running multiple named
-   ttyd/tmux sessions behind a UI/API (`server/session-manager.js`), plus an MCP
-   "Streamable HTTP" server (`server/mcp/**`) exposing those terminals to AI agents as
-   10 tools. Run via `npm install && node server/main.js`. `systemd/nomadtty.service`
-   now exists and is what `terminal.pz.net` runs live (see docs/ai/decision-log.md's
-   2026-07-29 cutover entry) — `Dockerfile`/`install.sh` still describe the legacy
-   model only and are not yet wired to this architecture.
+NomadTTY is a mobile-friendly, agent-friendly terminal. `server/main.js` runs the
+Session Manager UI/API and MCP server over one shared registry; it spawns loopback-only
+ttyd proxies attached to persistent tmux sessions. Docker, install.sh, and systemd ship
+this same architecture. The toolbar remains dependency-free vanilla JS.
+
+By default the registry contains only NomadTTY-created tmux sessions and shutdown reaps
+them. `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=1` opts into discovering the service
+user's existing tmux sessions; `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN=1` preserves
+tmux on shutdown. Both default to `0`; configure both for durable restarts. Close kills
+the tmux session for every listed entry, including discovered sessions.
 
 ## Hard invariants (never violate without a decision-log entry)
 - `--writable` must be in every ttyd ExecStart/CMD. See mistakes.md [2026-06-20-001].

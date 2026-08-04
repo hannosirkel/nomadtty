@@ -127,6 +127,8 @@ All options are env vars — no config file to hand-edit before install:
 | `MCP_PORT` | `4200` | MCP server port |
 | `MCP_HOST` | `0.0.0.0` | MCP server bind address — set `127.0.0.1` for local-only access |
 | `SESSION_MANAGER_PORT` | `4000` | Session Manager port (loopback-only) |
+| `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS` | `0` | Set to `1` to discover and manage every tmux session visible to the service user; by default only NomadTTY-created sessions are listed |
+| `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN` | `0` | Set to `1` to leave tmux sessions running when the NomadTTY service stops; pair with all-session management for durable service restarts |
 | `NOMADTTY_TLS` | `none` | `certbot` obtains a Let's Encrypt cert (requires `NOMADTTY_HOST` + `NOMADTTY_TLS_EMAIL`, a real DNS record, and port 80 reachable from the internet) |
 | `NOMADTTY_TLS_EMAIL` | _(none)_ | Contact email for Let's Encrypt (required with `NOMADTTY_TLS=certbot`) |
 | `NOMADTTY_BASIC_AUTH` | _(none)_ | `user:password` — adds nginx Basic Auth in front of the UI, independent of `MCP_AUTH_TOKEN` |
@@ -357,6 +359,14 @@ in the same monospace/dark design language as the toolbar (see `DESIGN.md`):
   *not* end the session — only the explicit **Close** button does. Under the hood
   that's tmux: the shell and its scrollback live in the tmux session, not the
   browser tab, so re-**Join**ing reattaches to the exact same state.
+- **Optional management of existing tmux sessions.** Set
+  `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=1` to show every tmux session owned by
+  the service user, including sessions created outside NomadTTY. This grants the UI
+  and MCP the same authority over those sessions: **Close is destructive for every
+  listed session** and kills its tmux session. Both management variables default to
+  `0`; for tmux sessions to survive a NomadTTY service shutdown and be rediscovered
+  afterward, set both `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=1` and
+  `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN=1`.
 - **Live status.** The list polls `/api/sessions` every 5s and shows each session's
   status and last-joined time, with no manual refresh needed.
 - **A Back button overlaid on the terminal itself** (`#back-btn`, injected by

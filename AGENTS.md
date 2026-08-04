@@ -1,7 +1,7 @@
 # NomadTTY — AGENTS.md
 <!-- portability layer; synchronised with gemini/GEMINI.md on durable repo-wide rules -->
 <!-- used by: Google Antigravity, any agent framework that reads AGENTS.md -->
-<!-- last updated: 2026-06-20 -->
+<!-- last updated: 2026-08-04 -->
 
 ## Session start (mandatory — before planning or coding)
 1. Read tool-specific entrypoint (GEMINI.md, CLAUDE.md, or copilot-instructions.md).
@@ -10,8 +10,15 @@
 4. Read `docs/ai/decision-log.md` — understand existing decisions.
 
 ## Project summary
-NomadTTY: mobile web terminal. ttyd + nginx sub_filter + `src/kb.js` touch toolbar.
-Persistent tmux sessions. Vanilla JS, no bundler, no dependencies.
+NomadTTY is a mobile-friendly, agent-friendly terminal. `server/main.js` runs the
+Session Manager UI/API and MCP server over one shared registry, spawning loopback-only
+ttyd proxies attached to persistent tmux sessions. Docker, install.sh, and systemd use
+this architecture; the toolbar remains dependency-free vanilla JS.
+
+`SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=1` opts into discovering the service user's
+existing tmux sessions; `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN=1` preserves tmux on
+shutdown. Both default to `0`; set both for durable restarts. Close is destructive for
+every listed session, including discovered sessions.
 
 ## Non-negotiable rules
 1. `--writable` in every ttyd ExecStart/CMD. Always.

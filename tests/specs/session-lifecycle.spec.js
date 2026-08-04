@@ -199,6 +199,66 @@ test('discovers external tmux sessions', async () => {
   }
 });
 
+test('joins a discovered external tmux session using its registry route id', async ({ browser }) => {
+  const manager = await startManagedSessionManager();
+  const externalName = 'external-ui-join-' + Date.now() + '-' + process.pid;
+  let managedRequest;
+  let page;
+  try {
+    execFileSync('tmux', ['new-session', '-d', '-s', externalName], { env: manager.tmuxEnv });
+    managedRequest = await playwrightRequest.newContext({ baseURL: manager.baseUrl });
+    const { sessions } = await (await managedRequest.get('/api/sessions')).json();
+    const entry = sessions.find((session) => session.label === externalName);
+    expect(entry).toBeDefined();
+
+    page = await browser.newPage();
+    await page.goto(manager.baseUrl + '/');
+    await sessionRow(page, entry.id).locator('.sm-btn.join').click();
+    await expect(page).toHaveURL(manager.baseUrl + '/term/' + entry.id + '/');
+  } finally {
+    await page?.close();
+    await managedRequest?.dispose();
+    try {
+      execFileSync('tmux', ['kill-session', '-t', externalName], { env: manager.tmuxEnv, stdio: 'ignore' });
+    } catch (_error) {
+      // Close may have already destroyed the private external session.
+    }
+    await manager.stop();
+  }
+});
+
+test('Close destroys a discovered external tmux session', async ({ browser }) => {
+  const manager = await startManagedSessionManager();
+  const externalName = 'external-ui-close-' + Date.now() + '-' + process.pid;
+  let managedRequest;
+  let page;
+  try {
+    execFileSync('tmux', ['new-session', '-d', '-s', externalName], { env: manager.tmuxEnv });
+    managedRequest = await playwrightRequest.newContext({ baseURL: manager.baseUrl });
+    const { sessions } = await (await managedRequest.get('/api/sessions')).json();
+    const entry = sessions.find((session) => session.label === externalName);
+    expect(entry).toBeDefined();
+
+    page = await browser.newPage();
+    await page.goto(manager.baseUrl + '/');
+    await sessionRow(page, entry.id).locator('.sm-btn.close').click();
+    await expect(sessionRow(page, entry.id)).toHaveCount(0);
+    expect(() => execFileSync('tmux', ['has-session', '-t', externalName], {
+      env: manager.tmuxEnv,
+      stdio: 'ignore',
+    })).toThrow();
+  } finally {
+    await page?.close();
+    await managedRequest?.dispose();
+    try {
+      execFileSync('tmux', ['kill-session', '-t', externalName], { env: manager.tmuxEnv, stdio: 'ignore' });
+    } catch (_error) {
+      // Explicit Close deliberately removed the private external session.
+    }
+    await manager.stop();
+  }
+});
+
 test('removes externally ended tmux sessions', async () => {
   const manager = await startManagedSessionManager();
   const externalName = 'external-ended-' + Date.now() + '-' + process.pid;

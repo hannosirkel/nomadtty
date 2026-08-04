@@ -20,8 +20,9 @@
 
 const base = require('@playwright/test');
 const { BASE_URL, MCP_URL, MCP_PORT } = require('../helpers/env');
-const { apiCreateSession, apiCloseAllSessions } = require('../helpers/session-manager');
-const { initializeMcpSession, callTool, callToolExpectOk, post, pollUntil, outputHasOwnLine } = require('../helpers/mcp-client');
+const { apiCreateSession, apiCloseAllSessions, startManagedSessionManager } = require('../helpers/session-manager');
+const { execFileSync } = require('child_process');
+const { initializeMcpSession, callTool, callToolExpectOk, parseSseMessages, post, pollUntil, outputHasOwnLine } = require('../helpers/mcp-client');
 
 const test = base.test.extend({
   terminalId: async ({ request }, use) => {
@@ -424,6 +425,50 @@ test.describe('list_active_ports', () => {
 });
 
 test.describe('session management (list_sessions, create_session, close_session)', () => {
+  test('list_sessions exactly matches the REST route id and label for a discovered session', async ({ request }) => {
+    const manager = await startManagedSessionManager({ withMcp: true });
+    const externalName = 'external-mcp-' + Date.now() + '-' + process.pid;
+    let managedRequest;
+    try {
+      execFileSync('tmux', ['new-session', '-d', '-s', externalName], { env: manager.tmuxEnv });
+      managedRequest = await base.request.newContext({ baseURL: manager.baseUrl });
+      const { sessions } = await (await managedRequest.get('/api/sessions')).json();
+      const restSession = sessions.find((session) => session.label === externalName);
+      expect(restSession).toBeDefined();
+
+      const headers = {
+        Authorization: 'Bearer ' + manager.mcpToken,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      };
+      const initialized = await request.post(manager.mcpBaseUrl + '/mcp', {
+        headers,
+        data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+          protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'parity-test', version: '1.0.0' },
+        } },
+      });
+      expect(initialized.status()).toBe(200);
+      const listed = await request.post(manager.mcpBaseUrl + '/mcp', {
+        headers: { ...headers, 'Mcp-Session-Id': initialized.headers()['mcp-session-id'] },
+        data: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_sessions', arguments: {} } },
+      });
+      const messages = parseSseMessages(await listed.text());
+      const mcpSessions = JSON.parse(messages.at(-1).result.content[0].text).sessions;
+      expect(mcpSessions).toContainEqual(expect.objectContaining({
+        terminal_id: restSession.id,
+        label: restSession.label,
+      }));
+    } finally {
+      await managedRequest?.dispose();
+      try {
+        execFileSync('tmux', ['kill-session', '-t', externalName], { env: manager.tmuxEnv, stdio: 'ignore' });
+      } catch (_error) {
+        // The manager's shutdown may already have removed the private session.
+      }
+      await manager.stop();
+    }
+  });
+
   test('create_session, list_sessions, and close_session cover the full lifecycle through MCP alone', async ({ request, mcpSessionId }) => {
     const created = await callToolExpectOk(request, mcpSessionId, 'create_session', { label: 'mcp-lifecycle-test' });
     expect(created.label).toBe('mcp-lifecycle-test');
