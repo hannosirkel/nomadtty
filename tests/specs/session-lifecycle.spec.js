@@ -199,6 +199,38 @@ test('discovers external tmux sessions', async () => {
   }
 });
 
+test('renders an HTML-like discovered tmux name as literal text', async ({ browser }) => {
+  const manager = await startManagedSessionManager();
+  const externalName = 'external-ui-xss-' + Date.now() + '-' + process.pid + '-<em>literal</em>';
+  let managedRequest;
+  let page;
+  try {
+    execFileSync('tmux', ['new-session', '-d', '-s', externalName], { env: manager.tmuxEnv });
+    managedRequest = await playwrightRequest.newContext({ baseURL: manager.baseUrl });
+    const { sessions } = await (await managedRequest.get('/api/sessions')).json();
+    const entry = sessions.find((session) => session.label === externalName);
+    expect(entry).toBeDefined();
+
+    page = await browser.newPage();
+    await page.goto(manager.baseUrl + '/');
+    const row = sessionRow(page, entry.id);
+    const label = row.locator('.session-label');
+    await expect(label).toHaveText(externalName);
+    await expect(label.locator('em')).toHaveCount(0);
+    await expect(row.locator('.sm-btn.join')).toBeVisible();
+    await expect(row.locator('.sm-btn.close')).toBeVisible();
+  } finally {
+    await page?.close();
+    await managedRequest?.dispose();
+    try {
+      execFileSync('tmux', ['kill-session', '-t', externalName], { env: manager.tmuxEnv, stdio: 'ignore' });
+    } catch (_error) {
+      // The manager's shutdown may already have removed the private session.
+    }
+    await manager.stop();
+  }
+});
+
 test('joins a discovered external tmux session using its registry route id', async ({ browser }) => {
   const manager = await startManagedSessionManager();
   const externalName = 'external-ui-join-' + Date.now() + '-' + process.pid;
