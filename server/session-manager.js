@@ -37,6 +37,7 @@ const tmuxLib = require('./mcp/tmux');
 const PORT = parseInt(process.env.SESSION_MANAGER_PORT || '4000', 10);
 const TTYD_BASE_PORT = parseInt(process.env.TTYD_BASE_PORT || '47900', 10);
 const SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS = process.env.SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS === '1';
+const SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN = process.env.SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN === '1';
 /* Caps a single copy-scroll request's line count -- not a security boundary
    (this API is loopback-only, same trust level as the rest of it), just
    hygiene against a buggy/runaway client sending an absurd -N value. */
@@ -180,21 +181,14 @@ function syncManagedTmuxSessions() {
   }
 }
 
-/* ── Cleanly terminate a session: no zombies, no leaked tmux servers ──
- * Called only from the explicit "Close" action in the UI/API. Never
- * called on Back-button navigation or WebSocket disconnects. */
-function closeSession(id) {
-  const entry = sessions.get(id);
-  if (!entry) return false;
-
-  /* 1. Kill the tmux session itself first -- this ends the shell/PTY
-     regardless of what happens to the ttyd wrapper process. */
-  try {
-    execFileSync('tmux', ['kill-session', '-t', entry.tmuxName], { stdio: 'ignore' });
-  } catch (e) { /* session may already be gone; not fatal */ }
+/* Stops a ttyd proxy and removes the manager-only routing state, while
+ * deliberately leaving the underlying tmux session untouched. This is used
+ * during preservation-enabled service shutdown; explicit Close additionally
+ * kills tmux first. */
+function closeTtydProxy(entry) {
   tmuxLib.forgetPane(entry.tmuxName);
 
-  /* 2. SIGTERM the ttyd process, escalate to SIGKILL if it doesn't
+  /* SIGTERM the ttyd process, escalate to SIGKILL if it doesn't
      exit within 3s. Prevents zombie processes / leaked file descriptors. */
   if (entry.proc && entry.proc.exitCode === null) {
     entry.proc.kill('SIGTERM');
@@ -207,7 +201,23 @@ function closeSession(id) {
   }
 
   usedPorts.delete(entry.port);
-  sessions.delete(id);
+  sessions.delete(entry.id);
+}
+
+/* ── Cleanly terminate a session: no zombies, no leaked tmux servers ──
+ * Called only from the explicit "Close" action in the UI/API. Never
+ * called on Back-button navigation or WebSocket disconnects. */
+function closeSession(id) {
+  const entry = sessions.get(id);
+  if (!entry) return false;
+
+  /* Kill the tmux session itself first -- this ends the shell/PTY regardless
+     of what happens to the ttyd wrapper process. Explicit Close is always
+     destructive, even when service shutdown preservation is enabled. */
+  try {
+    execFileSync('tmux', ['kill-session', '-t', entry.tmuxName], { stdio: 'ignore' });
+  } catch (e) { /* session may already be gone; not fatal */ }
+  closeTtydProxy(entry);
   return true;
 }
 
@@ -482,11 +492,18 @@ server.on('upgrade', (req, socket, head) => {
   proxyUpgrade(req, socket, head, entry.port);
 });
 
-/* Ensure orphaned tmux servers / ttyd children don't survive a manager
-   process crash or restart -- but NOT on a normal client navigating
-   away from a terminal view, since that never reaches this process. */
+/* Stop every proxy and clear the in-memory routing registry. By default this
+   also reaps tmux sessions; opt-in preservation leaves tmux durable so a
+   restarted manager can discover and reattach to it. */
 function shutdownAllSessions() {
-  for (const id of sessions.keys()) closeSession(id);
+  for (const entry of Array.from(sessions.values())) {
+    if (!SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN) {
+      try {
+        execFileSync('tmux', ['kill-session', '-t', entry.tmuxName], { stdio: 'ignore' });
+      } catch (e) { /* session may already be gone; not fatal */ }
+    }
+    closeTtydProxy(entry);
+  }
 }
 
 /* Starts listening only -- no signal handling. A composition root

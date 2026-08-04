@@ -9,11 +9,83 @@
  */
 
 const { test, expect, request: playwrightRequest } = require('@playwright/test');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
+const { once } = require('events');
+const fs = require('fs');
+const net = require('net');
+const os = require('os');
+const path = require('path');
 const { BASE_URL } = require('../helpers/env');
 const {
   apiCloseAllSessions, sessionRow, startManagedSessionManager,
 } = require('../helpers/session-manager');
+
+async function findAvailablePort() {
+  const listener = net.createServer();
+  listener.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const { port } = listener.address();
+  await new Promise((resolve) => listener.close(resolve));
+  return port;
+}
+
+async function startShutdownSessionManager({ preserveTmuxOnShutdown }) {
+  const [port, ttydBasePort] = await Promise.all([findAvailablePort(), findAvailablePort()]);
+  const tmuxTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomadtty-shutdown-tmux-'));
+  const tmuxEnv = { ...process.env, TMUX_TMPDIR: tmuxTmpDir };
+  const proc = spawn(process.execPath, ['server/session-manager.js'], {
+    cwd: path.join(__dirname, '..', '..'),
+    env: {
+      ...tmuxEnv,
+      SESSION_MANAGER_PORT: String(port),
+      TTYD_BASE_PORT: String(ttydBasePort),
+      SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS: '1',
+      SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN: preserveTmuxOnShutdown ? '1' : '0',
+    },
+    stdio: 'ignore',
+  });
+  const baseUrl = 'http://127.0.0.1:' + port;
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    if (proc.exitCode !== null) throw new Error('shutdown test session-manager exited before becoming ready');
+    try {
+      await new Promise((resolve, reject) => {
+        const req = require('http').get(baseUrl + '/api/sessions', (res) => {
+          res.resume();
+          res.statusCode === 200 ? resolve() : reject(new Error('unexpected status ' + res.statusCode));
+        });
+        req.on('error', reject);
+      });
+      break;
+    } catch (_error) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+  if (proc.exitCode !== null) throw new Error('shutdown test session-manager did not become ready');
+
+  return {
+    baseUrl,
+    proc,
+    tmuxEnv,
+    async terminate() {
+      if (proc.exitCode === null) {
+        proc.kill('SIGTERM');
+        await Promise.race([
+          once(proc, 'exit'),
+          new Promise((resolve) => setTimeout(resolve, 3000)),
+        ]);
+        if (proc.exitCode === null) {
+          proc.kill('SIGKILL');
+          await once(proc, 'exit');
+        }
+      }
+    },
+    async stop() {
+      await this.terminate();
+      fs.rmSync(tmuxTmpDir, { recursive: true, force: true });
+    },
+  };
+}
 
 test.beforeEach(async ({ request }) => {
   // Each test asserts on the full list state, so start from a known-empty registry.
@@ -186,6 +258,61 @@ test('keeps managed sessions when tmux listing is unavailable', async () => {
       execFileSync('tmux', ['kill-session', '-t', externalName], { env: manager.tmuxEnv, stdio: 'ignore' });
     } catch (_error) {
       // The test may have failed before creating the private tmux session.
+    }
+    await manager.stop();
+  }
+});
+
+test('preserves tmux sessions on configured shutdown', async () => {
+  const manager = await startShutdownSessionManager({ preserveTmuxOnShutdown: true });
+  let managedRequest;
+  let tmuxName;
+  try {
+    managedRequest = await playwrightRequest.newContext({ baseURL: manager.baseUrl });
+    const created = await managedRequest.post('/api/sessions', { data: { label: 'preserve-shutdown' } });
+    expect(created.status()).toBe(201);
+    ({ id: tmuxName } = await created.json());
+
+    await manager.terminate();
+
+    execFileSync('tmux', ['has-session', '-t', tmuxName], { env: manager.tmuxEnv, stdio: 'ignore' });
+  } finally {
+    await managedRequest?.dispose();
+    if (tmuxName) {
+      try {
+        execFileSync('tmux', ['kill-session', '-t', tmuxName], { env: manager.tmuxEnv, stdio: 'ignore' });
+      } catch (_error) {
+        // Default shutdown deliberately removes the tmux session.
+      }
+    }
+    await manager.stop();
+  }
+});
+
+test('kills tmux sessions by default on shutdown', async () => {
+  const manager = await startShutdownSessionManager({ preserveTmuxOnShutdown: false });
+  let managedRequest;
+  let tmuxName;
+  try {
+    managedRequest = await playwrightRequest.newContext({ baseURL: manager.baseUrl });
+    const created = await managedRequest.post('/api/sessions', { data: { label: 'default-shutdown' } });
+    expect(created.status()).toBe(201);
+    ({ id: tmuxName } = await created.json());
+
+    await manager.terminate();
+
+    expect(() => execFileSync('tmux', ['has-session', '-t', tmuxName], {
+      env: manager.tmuxEnv,
+      stdio: 'ignore',
+    })).toThrow();
+  } finally {
+    await managedRequest?.dispose();
+    if (tmuxName) {
+      try {
+        execFileSync('tmux', ['kill-session', '-t', tmuxName], { env: manager.tmuxEnv, stdio: 'ignore' });
+      } catch (_error) {
+        // The session should already be absent after default shutdown.
+      }
     }
     await manager.stop();
   }
