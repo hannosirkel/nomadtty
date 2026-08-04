@@ -22,6 +22,15 @@ function tmux(args) {
   return execFileSync('tmux', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 }
 
+function listSessionNames() {
+  try {
+    return tmux(['list-sessions', '-F', '#{session_name}'])
+      .split('\n').map((name) => name.trim()).filter(Boolean);
+  } catch (_error) {
+    return [];
+  }
+}
+
 /* Copy-mode commands (below) are driven from a fresh, one-shot `tmux <cmd>`
  * invocation, never from an actual attached client -- unlike ttyd's own
  * connection, which IS a real client. `tmux send-keys -X ...` (copy-mode
@@ -434,7 +443,7 @@ function listeningSockets({ protocol = 'all' } = {}) {
 }
 
 module.exports = {
-  paneExists, getPaneInfo, capturePane, captureFull, captureHead, captureTail,
+  listSessionNames, paneExists, getPaneInfo, capturePane, captureFull, captureHead, captureTail,
   captureViewport, sendLiteral, sendEnter, sendNamedKeys, sendHexKeys,
   processTree, listeningSockets,
   isInCopyMode, enterCopyMode, exitCopyModeIfActive, scrollCopyMode, forgetPane,

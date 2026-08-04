@@ -9,15 +9,20 @@
  */
 
 const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('child_process');
 const { BASE_URL } = require('../helpers/env');
 const { apiCloseAllSessions, sessionRow } = require('../helpers/session-manager');
 
-test.beforeEach(async ({ request }) => {
+const EXTERNAL_TMUX_DISCOVERY_TAG = '@external-tmux-discovery';
+
+test.beforeEach(async ({ request }, testInfo) => {
+  if (testInfo.tags.includes(EXTERNAL_TMUX_DISCOVERY_TAG)) return;
   // Each test asserts on the full list state, so start from a known-empty registry.
   await apiCloseAllSessions(request);
 });
 
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ request }, testInfo) => {
+  if (testInfo.tags.includes(EXTERNAL_TMUX_DISCOVERY_TAG)) return;
   await apiCloseAllSessions(request);
 });
 
@@ -100,4 +105,21 @@ test('the list refreshes on its own polling interval without a manual reload', a
 
   await expect(sessionRow(page, id)).toBeVisible({ timeout: 8000 });
   await expect(sessionRow(page, id).locator('.session-label')).toHaveText('poll-test');
+});
+
+test('discovers external tmux sessions', { tag: EXTERNAL_TMUX_DISCOVERY_TAG }, async ({ request }) => {
+  const externalName = 'external-' + Date.now() + '-' + process.pid;
+  try {
+    execFileSync('tmux', ['new-session', '-d', '-s', externalName]);
+
+    const res = await request.get(`${BASE_URL}/api/sessions`);
+    const { sessions } = await res.json();
+    expect(sessions.filter((session) => session.label === externalName)).toHaveLength(1);
+  } finally {
+    try {
+      execFileSync('tmux', ['kill-session', '-t', externalName], { stdio: 'ignore' });
+    } catch (_error) {
+      // The test may have already cleaned up the session through the API.
+    }
+  }
 });

@@ -7,7 +7,8 @@
  *  - Maintain an in-memory registry of open terminal sessions, keyed by
  *    a unique terminal_id. Each entry maps to a dedicated ttyd process
  *    (bound to 127.0.0.1 on its own port) wrapping a persistent tmux
- *    session of the same name.
+ *    session. Manager-created sessions use their terminal id as the tmux
+ *    name; discovered sessions retain their existing tmux name.
  *  - Serve the Session Manager UI at "/" (async JSON API, no blocking).
  *  - Reverse-proxy HTTP + WebSocket traffic for "/term/<id>/*" straight
  *    through to that session's ttyd instance (ttyd is started with
@@ -35,6 +36,7 @@ const tmuxLib = require('./mcp/tmux');
 
 const PORT = parseInt(process.env.SESSION_MANAGER_PORT || '4000', 10);
 const TTYD_BASE_PORT = parseInt(process.env.TTYD_BASE_PORT || '47900', 10);
+const SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS = process.env.SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS === '1';
 /* Caps a single copy-scroll request's line count -- not a security boundary
    (this API is loopback-only, same trust level as the rest of it), just
    hygiene against a buggy/runaway client sending an absurd -N value. */
@@ -77,13 +79,16 @@ function allocatePort() {
 }
 
 function genId() {
-  return crypto.randomBytes(6).toString('hex');
+  let id;
+  do {
+    id = crypto.randomBytes(6).toString('hex');
+  } while (sessions.has(id));
+  return id;
 }
 
 /* ── Spawn a new ttyd+tmux session ──
- * tmux session name === terminal_id, so `tmux ls` / kill-session are
- * unambiguous. --base-path scopes ttyd's internal asset + WS URLs to
- * /term/<id>/, so the reverse proxy below needs zero path rewriting.
+ * --base-path scopes ttyd's internal asset + WS URLs to /term/<id>/, so the
+ * reverse proxy below needs zero path rewriting.
  *
  * The tmux session itself is created here, up front, with `new-session
  * -d` (detached) -- NOT left for ttyd to create lazily on first browser
@@ -94,12 +99,9 @@ function genId() {
  * opened the terminal in a browser at least once. `-A` in ttyd's own
  * command then just attaches to the session created here rather than
  * creating a second one, so browser behavior is unchanged either way. */
-function spawnSession(label) {
-  const id = genId();
+function spawnTtydSession({ id, label, tmuxName, tmuxCommand }) {
   const port = allocatePort();
   const basePath = '/term/' + id + '/';
-
-  execFileSync('tmux', ['new-session', '-d', '-s', id, '-c', SESSION_START_DIR], { stdio: 'ignore' });
 
   const proc = spawn('ttyd', [
     '--port', String(port),
@@ -122,12 +124,12 @@ function spawnSession(label) {
        2026-07-29-014/015. Override via TTYD_RENDERER_TYPE if a deployment
        has a specific reason to want canvas/webgl instead. */
     '--client-option', 'rendererType=' + (process.env.TTYD_RENDERER_TYPE || 'dom'),
-    'tmux', 'new-session', '-A', '-s', id,
+    'tmux', ...tmuxCommand,
   ], { stdio: ['ignore', 'pipe', 'pipe'] });
 
   const entry = {
     id, label: label || ('Session ' + id.slice(0, 4)),
-    port, tmuxName: id, proc,
+    port, tmuxName, proc,
     createdAt: Date.now(), lastJoinedAt: null,
     status: 'starting',
   };
@@ -141,6 +143,31 @@ function spawnSession(label) {
   proc.stderr.on('data', () => {}); // swallow; ttyd is verbose on stderr
 
   return entry;
+}
+
+function spawnSession(label) {
+  const id = genId();
+  execFileSync('tmux', ['new-session', '-d', '-s', id, '-c', SESSION_START_DIR], { stdio: 'ignore' });
+  return spawnTtydSession({
+    id,
+    label,
+    tmuxName: id,
+    tmuxCommand: ['new-session', '-A', '-s', id],
+  });
+}
+
+function syncManagedTmuxSessions() {
+  if (!SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS) return;
+  for (const tmuxName of tmuxLib.listSessionNames()) {
+    if (Array.from(sessions.values()).some((session) => session.tmuxName === tmuxName)) continue;
+    const id = genId();
+    spawnTtydSession({
+      id,
+      label: tmuxName,
+      tmuxName,
+      tmuxCommand: ['attach-session', '-t', tmuxName],
+    });
+  }
 }
 
 /* ── Cleanly terminate a session: no zombies, no leaked tmux servers ──
@@ -175,6 +202,7 @@ function closeSession(id) {
 }
 
 function listSessions() {
+  syncManagedTmuxSessions();
   return Array.from(sessions.values()).map((s) => ({
     id: s.id,
     label: s.label,
@@ -463,7 +491,7 @@ function start() {
   return server;
 }
 
-module.exports = { sessions, spawnSession, closeSession, listSessions, shutdownAllSessions, start, server, PORT };
+module.exports = { sessions, spawnSession, closeSession, listSessions, syncManagedTmuxSessions, shutdownAllSessions, start, server, PORT };
 
 /* Only when run directly (`node server/session-manager.js`) does this
  * module start itself AND install its own SIGTERM/SIGINT handling --
