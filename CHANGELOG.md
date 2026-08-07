@@ -7,7 +7,23 @@ and this project's version scheme follows [Semantic Versioning](https://semver.o
 
 ## [Unreleased]
 
+### Fixed
+- The Playwright suite no longer inherits a running NomadTTY service's
+  environment. Running it from a NomadTTY-hosted terminal previously made
+  the test server bind the live port and, with all-session management
+  inherited, adopt and then destroy the host's real tmux sessions on
+  teardown. Test-run overrides now use `NOMADTTY_TEST_*` names.
+
 ### Added
+- Optional mutual-TLS transport for the Session Manager
+  (`SESSION_MANAGER_TLS_MODE=mtls` plus `SESSION_MANAGER_TLS_CERT`,
+  `SESSION_MANAGER_TLS_KEY` and `SESSION_MANAGER_TLS_CLIENT_CA`). Serves the
+  UI, API and terminal WebSocket over HTTPS/WSS and requires a client
+  certificate chaining to the configured authority. The default is unchanged
+  plain HTTP on loopback; mTLS mode fails closed rather than falling back.
+- A `^C` toolbar button that sends the interrupt byte directly. Android soft
+  keyboards report `key: 'Unidentified'`, so the CTRL modifier plus C could
+  never produce an interrupt on a touch keyboard.
 - CI now publishes a real multi-arch (`linux/amd64,linux/arm64`) image to
   `ghcr.io/shifulegend/nomadtty` on every push to `main`, fixing the
   previously broken Docker Image badge and "Run pre-built image"

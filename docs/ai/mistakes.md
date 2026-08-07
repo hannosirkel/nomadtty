@@ -5,6 +5,26 @@
 
 ---
 
+### [2026-08-07] Running the test suite from a NomadTTY terminal destroyed the host's tmux sessions
+- **What happened**: `npx playwright test` was run from a shell hosted by a live
+  NomadTTY service. That shell had the service's own environment exported into it,
+  including `SESSION_MANAGER_PORT=4000`, `SESSION_MANAGER_HOST=<private address>` and
+  `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=1`. `tests/helpers/env.js` read those exact
+  variable names as overrides, so the test server reconfigured itself onto the
+  production port, and with all-session management inherited and no private
+  `TMUX_TMPDIR` it discovered every real tmux session on the host. The suite's
+  `afterEach`/`globalTeardown` then deleted every registered session, and delete means
+  `tmux kill-session`. All of the user's terminals died.
+- **Why it was not caught**: the ports in `env.js` were deliberately chosen to avoid
+  colliding with a real instance, and the comment says so -- but honouring the app's own
+  variable names as overrides silently undid that on the one class of machine where the
+  collision was actually possible.
+- **Fix**: `isolatedEnv()` strips every NomadTTY-owned variable before spawning any
+  child; overrides moved to `NOMADTTY_TEST_*`; the `webServer` pins all-session
+  management off and uses its own tmux socket.
+- **Rule**: a test process must never inherit the configuration of the service it is
+  testing. Build child environments by allow-list, not by spreading `process.env`.
+
 ### [2026-07-31-002] The real cause of the 2 CI-only mcp-tools.spec.js failures: a bash/readline line-wrap glitch at an exact 80-column boundary, not slow hardware
 - **Timestamp**: 2026-07-31 UTC
 - **Summary**: 2026-07-31-001's `{ timeout: 15000 }` fix was wrong (see that entry's

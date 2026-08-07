@@ -19,6 +19,7 @@ const { BASE_URL } = require('../helpers/env');
 const {
   apiCloseAllSessions, sessionRow, startManagedSessionManager, waitForTerminalReady,
 } = require('../helpers/session-manager');
+const { isolatedEnv } = require('../helpers/env');
 
 async function findAvailablePort() {
   const listener = net.createServer();
@@ -32,11 +33,16 @@ async function findAvailablePort() {
 async function startShutdownSessionManager({ preserveTmuxOnShutdown }) {
   const [port, ttydBasePort] = await Promise.all([findAvailablePort(), findAvailablePort()]);
   const tmuxTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomadtty-shutdown-tmux-'));
-  const tmuxEnv = { ...process.env, TMUX_TMPDIR: tmuxTmpDir };
+  /* This manager runs with all-session management ON, so its private
+     TMUX_TMPDIR is what keeps it from adopting the host's tmux sessions,
+     and isolatedEnv is what keeps a deployed service's own
+     SESSION_MANAGER_* values (bind address, TLS mode) from reaching it. */
+  const tmuxEnv = isolatedEnv({ TMUX_TMPDIR: tmuxTmpDir });
   const proc = spawn(process.execPath, ['server/session-manager.js'], {
     cwd: path.join(__dirname, '..', '..'),
     env: {
       ...tmuxEnv,
+      SESSION_MANAGER_HOST: '127.0.0.1',
       SESSION_MANAGER_PORT: String(port),
       TTYD_BASE_PORT: String(ttydBasePort),
       SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS: '1',

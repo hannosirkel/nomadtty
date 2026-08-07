@@ -3,9 +3,18 @@
 const fs = require('fs');
 const path = require('path');
 const { defineConfig, devices } = require('@playwright/test');
+const os = require('os');
 const {
   SESSION_MANAGER_PORT, TTYD_BASE_PORT, BASE_URL, MCP_PORT, MCP_HOST, MCP_AUTH_TOKEN, MCP_FOLLOW_MAX_SECONDS,
+  isolatedEnv,
 } = require('./helpers/env');
+
+/* The suite's own tmux server, separate from the host's. Combined with
+ * SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=0 below this is belt and braces:
+ * the manager will not go looking for host sessions, and could not see them
+ * if it did. Both matter because the suite's teardown deletes every session
+ * the manager knows about, and delete means `tmux kill-session`. */
+const TEST_TMUX_TMPDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'nomadtty-suite-tmux-'));
 
 /* This sandbox pre-installs Chromium at a fixed path for a specific
  * Playwright build; `npm install` here can float @playwright/test to a
@@ -52,13 +61,22 @@ module.exports = defineConfig({
     url: `${BASE_URL}/api/sessions`,
     reuseExistingServer: false,
     timeout: 15000,
-    env: {
+    /* isolatedEnv, not a bare object: Playwright merges `env` over
+     * process.env, so anything NomadTTY-owned that is set in the shell but
+     * absent here would still reach the server. Stripping first makes this
+     * list the complete configuration. */
+    env: isolatedEnv({
+      SESSION_MANAGER_HOST: '127.0.0.1',
       SESSION_MANAGER_PORT,
+      SESSION_MANAGER_TLS_MODE: 'disabled',
+      SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS: '0',
+      SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN: '0',
       TTYD_BASE_PORT,
       MCP_PORT,
       MCP_HOST,
       MCP_AUTH_TOKEN,
       MCP_FOLLOW_MAX_SECONDS,
-    },
+      TMUX_TMPDIR: TEST_TMUX_TMPDIR,
+    }),
   },
 });

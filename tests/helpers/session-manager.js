@@ -8,7 +8,7 @@ const path = require('path');
 const { once } = require('events');
 const { spawn, execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
-const { BASE_URL } = require('./env');
+const { BASE_URL, isolatedEnv } = require('./env');
 
 async function findAvailablePort() {
   const listener = net.createServer();
@@ -59,9 +59,9 @@ async function startManagedSessionManager({ withMcp = false } = {}) {
   const baseUrl = 'http://127.0.0.1:' + port;
   const proc = spawn(process.execPath, [withMcp ? 'server/main.js' : 'server/session-manager.js'], {
     cwd: path.join(__dirname, '..', '..'),
-    env: {
-      ...process.env,
+    env: isolatedEnv({
       SESSION_MANAGER_PORT: String(port),
+      SESSION_MANAGER_HOST: '127.0.0.1',
       TTYD_BASE_PORT: String(ttydBasePort),
       SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS: '1',
       TMUX_TMPDIR: tmuxTmpDir,
@@ -73,7 +73,7 @@ async function startManagedSessionManager({ withMcp = false } = {}) {
         MCP_PORT: String(mcpPort),
         MCP_AUTH_TOKEN: 'managed-mcp-test-token',
       } : {}),
-    },
+    }),
     stdio: 'ignore',
   });
   await waitForSessionManager(baseUrl, proc);
@@ -82,7 +82,7 @@ async function startManagedSessionManager({ withMcp = false } = {}) {
     baseUrl,
     mcpBaseUrl: withMcp ? 'http://127.0.0.1:' + mcpPort : null,
     mcpToken: withMcp ? 'managed-mcp-test-token' : null,
-    tmuxEnv: { ...process.env, TMUX_TMPDIR: tmuxTmpDir },
+    tmuxEnv: isolatedEnv({ TMUX_TMPDIR: tmuxTmpDir }),
     makeTmuxListingUnavailable() {
       fs.writeFileSync(tmuxListingFailureFile, 'unavailable');
     },

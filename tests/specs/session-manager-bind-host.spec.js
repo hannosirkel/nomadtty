@@ -4,6 +4,7 @@ const http = require('http');
 const path = require('path');
 const { spawn } = require('child_process');
 const { test, expect } = require('@playwright/test');
+const { isolatedEnv } = require('../helpers/env');
 
 const SESSION_MANAGER = path.join(__dirname, '..', '..', 'server', 'session-manager.js');
 let nextPort = 49100;
@@ -22,7 +23,7 @@ function request(host, port) {
 async function startManager(host) {
   const port = nextPort++;
   const child = spawn('node', [SESSION_MANAGER], {
-    env: { ...process.env, SESSION_MANAGER_PORT: String(port), ...(host ? { SESSION_MANAGER_HOST: host } : {}) },
+    env: isolatedEnv({ SESSION_MANAGER_PORT: String(port), ...(host ? { SESSION_MANAGER_HOST: host } : {}) }),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const address = host || '127.0.0.1';
