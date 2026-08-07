@@ -352,3 +352,43 @@ test('toggling the on-screen keyboard many times in a row never leaves the termi
   await page.keyboard.press('Enter');
   await capture.waitForOutputLine('alive_after_keyboard_toggle_stress');
 });
+
+/*
+ * The CTRL modifier plus a letter cannot produce a control byte on Android.
+ * Soft keyboards (GBoard and friends) report composition-based keydown
+ * events whose `key` is 'Unidentified', so kb.js's modifier intercept --
+ * which only acts when `key.length === 1` -- never fires, and the raw
+ * letter reaches the PTY instead of 0x03. That path is unfixable from the
+ * toolbar's side because the information simply is not in the event, so
+ * interrupting a foreground process needs a button that sends the byte
+ * directly rather than one that decorates a subsequent keypress.
+ *
+ * This test drives the button, not the modifier, for exactly that reason.
+ */
+test('the ctrl-c button interrupts a foreground command on a soft-keyboard device', async ({ page }) => {
+  const capture = captureTerminalSocket(page);
+  await createSessionViaUi(page);
+  await waitForTerminalReady(page);
+  await capture.waitForSocket();
+
+  await page.click('.xterm-screen');
+  await page.keyboard.type('sleep 120');
+  await page.keyboard.press('Enter');
+  // Wait for the shell to actually be running the command, otherwise the
+  // interrupt can land on the prompt before `sleep` has been exec'd.
+  await expect.poll(() => capture.getOutput()).toContain('sleep 120');
+
+  await page.locator('#kb-ctrlc').tap();
+
+  await expect.poll(() => capture.getOutput()).toContain('^C');
+
+  // The interrupt must return control to the shell, not merely echo: a
+  // following command has to run.
+  await page.keyboard.type('echo ctrl_c_button_works');
+  await page.keyboard.press('Enter');
+  await capture.waitForOutputLine('ctrl_c_button_works');
+
+  // Unlike the CTRL modifier, this button carries no sticky state -- it
+  // must not leave a modifier engaged for the next keypress.
+  await expect(page.locator('#kb-c')).not.toHaveClass(/on/);
+});

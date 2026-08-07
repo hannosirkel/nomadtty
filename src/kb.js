@@ -33,8 +33,15 @@
   }
   function resetMods() { setMod('c',false); setMod('s',false); setMod('a',false); }
 
-  /* ── Navigation key sequences ── */
+  /* ── Navigation key sequences ──
+     CTRLC is the literal ETX byte, not a modifier decoration. The CTRL
+     toggle works by intercepting the *next* physical keydown, which Android
+     soft keyboards make impossible: they report composition events whose
+     key is 'Unidentified', so the intercept's `k.length === 1` test never
+     matches and a plain "c" reaches the PTY instead of 0x03. Sending the
+     byte outright is the only path that works on a touch keyboard. */
   var NAV = {
+    CTRLC: '\x03',
     ESC:  '\x1b',
     TAB:  '\t',
     STAB: '\x1b[Z',
@@ -256,6 +263,7 @@
     btn('SHFT',      "KM('s',event)", 'kb-s'),
     btn('ALT',       "KM('a',event)", 'kb-a'),
     '<span class="sep"></span>',
+    btn('^C',        "KN('CTRLC',event)", 'kb-ctrlc'),
     btn('ESC',       "KN('ESC',event)"),
     btn('TAB',       "KN('TAB',event)"),
     btn('&uArr;TAB', "KN('STAB',event)"),
