@@ -1,6 +1,31 @@
 # NomadTTY — Decision Log
 <!-- canonical source of truth | newest entries first -->
-<!-- last updated: 2026-08-04 -->
+<!-- last updated: 2026-08-07 -->
+
+### [2026-08-07] Optional mutual TLS terminates in the Session Manager, not a sidecar
+- **Context**: A deployment needs the Session Manager reachable from a reverse proxy on
+  a different machine. That means binding a routable private address instead of
+  loopback, which removes the implicit "only this host can connect" boundary the
+  loopback default relies on. The alternatives were an nginx sidecar terminating mTLS
+  in front of a loopback Node listener, or an SSH tunnel carrying plain HTTP.
+- **Decision**: Add an opt-in `SESSION_MANAGER_TLS_MODE=mtls` served by Node's core
+  `https` module with `requestCert` and `rejectUnauthorized`, against a client CA
+  dedicated to the expected peer. Default behaviour is unchanged: plain HTTP on
+  loopback.
+- **Alternatives considered**: an nginx sidecar (adds a second process, a second
+  configuration surface, and a second place for the loopback hop to be misconfigured,
+  to terminate TLS for a server that already speaks HTTP); an SSH tunnel (adds a
+  persistent transport with its own alive/dead/stale/reconnecting failure modes, and a
+  dedicated SSH identity, purely to carry application traffic).
+- **Rationale**: `https.Server` retains the whole `http.Server` interface, so the
+  existing request router and the `upgrade` listener that carries the terminal
+  WebSocket work unchanged — the entire change is which constructor builds the server.
+  Node core means no new runtime dependency. Rejecting an unauthenticated peer during
+  the handshake means no unauthorised byte ever reaches application code.
+- **Consequences**: mTLS mode fails closed and never falls back to HTTP: an
+  unrecognised mode, missing or unreadable material, or TLS paths set without the mode
+  all abort startup. Certificate rotation is a supervised restart, not an in-process
+  reload. `ttyd` children and the MCP listener are untouched and stay loopback-only.
 
 ### [2026-08-04] tmux discovery and shutdown preservation are explicit, paired opt-ins
 - **Context**: Operators may already have useful tmux sessions under the NomadTTY

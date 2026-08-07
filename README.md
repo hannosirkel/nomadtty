@@ -130,6 +130,10 @@ All options are env vars — no config file to hand-edit before install:
 | `SESSION_MANAGER_HOST` | `127.0.0.1` | Session Manager bind address — keep loopback unless a reverse proxy on another local address requires otherwise |
 | `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS` | `0` | Set to `1` to discover and manage every tmux session visible to the service user; by default only NomadTTY-created sessions are listed |
 | `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN` | `0` | Set to `1` to leave tmux sessions running when the NomadTTY service stops; pair with all-session management for durable service restarts |
+| `SESSION_MANAGER_TLS_MODE` | `disabled` | Set to `mtls` to serve the Session Manager over HTTPS/WSS and require a client certificate. Intended for a listener on a private interface reached from another machine, where the network is no longer the authentication boundary. Fails closed: an incomplete or unreadable configuration aborts startup rather than falling back to HTTP |
+| `SESSION_MANAGER_TLS_CERT` | _(none)_ | Server certificate path. Required when `SESSION_MANAGER_TLS_MODE=mtls`, rejected otherwise |
+| `SESSION_MANAGER_TLS_KEY` | _(none)_ | Server private key path. Required when `SESSION_MANAGER_TLS_MODE=mtls`, rejected otherwise |
+| `SESSION_MANAGER_TLS_CLIENT_CA` | _(none)_ | Certificate authority that client certificates must chain to. Use an authority dedicated to the expected peer: any certificate it has ever issued is accepted. Required when `SESSION_MANAGER_TLS_MODE=mtls`, rejected otherwise |
 | `NOMADTTY_TLS` | `none` | `certbot` obtains a Let's Encrypt cert (requires `NOMADTTY_HOST` + `NOMADTTY_TLS_EMAIL`, a real DNS record, and port 80 reachable from the internet) |
 | `NOMADTTY_TLS_EMAIL` | _(none)_ | Contact email for Let's Encrypt (required with `NOMADTTY_TLS=certbot`) |
 | `NOMADTTY_BASIC_AUTH` | _(none)_ | `user:password` — adds nginx Basic Auth in front of the UI, independent of `MCP_AUTH_TOKEN` |

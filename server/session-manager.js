@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* NomadTTY — Session Manager backend
- * Zero external dependencies (Node core only): http, net, child_process,
- * crypto, fs, path, url.
+ * Zero external dependencies (Node core only): http, https, net,
+ * child_process, crypto, fs, path, url.
  *
  * Responsibilities:
  *  - Maintain an in-memory registry of open terminal sessions, keyed by
@@ -25,6 +25,7 @@
 'use strict';
 
 const http = require('http');
+const https = require('https');
 const net = require('net');
 const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
@@ -45,6 +46,76 @@ const SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN = process.env.SESSION_MANAGER_PR
 const SCROLL_LINES_MAX = parseInt(process.env.SESSION_MANAGER_SCROLL_LINES_MAX || '200', 10);
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const KB_JS_PATH = path.join(__dirname, '..', 'src', 'kb.js');
+
+/* ── Transport mode ──
+ * Default: plain HTTP, which with the default SESSION_MANAGER_HOST means a
+ * loopback-only listener -- unchanged from every release before this one.
+ *
+ * 'mtls' is for the deployment shape where the manager must listen on a
+ * private interface rather than loopback, because the client is another
+ * machine (a reverse proxy on a different host) rather than something on
+ * this one. There, the network is no longer the authentication boundary,
+ * so the TLS handshake becomes it: the listener demands a client
+ * certificate chaining to a CA dedicated to that one peer, and OpenSSL
+ * rejects anything else before a single byte of HTTP is parsed.
+ *
+ * Everything below fails closed, deliberately and loudly. A misconfigured
+ * deployment that silently fell back to plaintext would expose an
+ * unauthenticated terminal on a routable address, so every error path here
+ * throws during require -- the process exits non-zero having never called
+ * listen(). There is no partially-configured state that starts. */
+const TLS_MODE = process.env.SESSION_MANAGER_TLS_MODE || 'disabled';
+const TLS_MODES = ['disabled', 'mtls'];
+const TLS_PATH_VARIABLES = [
+  ['SESSION_MANAGER_TLS_CERT', process.env.SESSION_MANAGER_TLS_CERT || ''],
+  ['SESSION_MANAGER_TLS_KEY', process.env.SESSION_MANAGER_TLS_KEY || ''],
+  ['SESSION_MANAGER_TLS_CLIENT_CA', process.env.SESSION_MANAGER_TLS_CLIENT_CA || ''],
+];
+
+function resolveTlsOptions() {
+  if (!TLS_MODES.includes(TLS_MODE)) {
+    throw new Error('SESSION_MANAGER_TLS_MODE must be one of ' + TLS_MODES.join(', ')
+      + '; got "' + TLS_MODE + '"');
+  }
+
+  if (TLS_MODE === 'disabled') {
+    const configured = TLS_PATH_VARIABLES.filter(([, value]) => value).map(([name]) => name);
+    if (configured.length) {
+      /* Certificate paths present without the mode set is what a
+         half-finished deployment looks like. Serving plaintext there would
+         be the exact accident this mode exists to prevent, so treat it as
+         a configuration error rather than as "TLS not requested". */
+      throw new Error('SESSION_MANAGER_TLS_MODE is not "mtls" but ' + configured.join(', ')
+        + ' is set; refusing to serve plaintext with TLS material configured');
+    }
+    return null;
+  }
+
+  const missing = TLS_PATH_VARIABLES.filter(([, value]) => !value).map(([name]) => name);
+  if (missing.length) {
+    throw new Error('SESSION_MANAGER_TLS_MODE=mtls requires ' + missing.join(', '));
+  }
+
+  const [[, certPath], [, keyPath], [, clientCaPath]] = TLS_PATH_VARIABLES;
+  /* readFileSync, not existsSync-then-read: an unreadable or vanished file
+     must abort startup, and its own ENOENT/EACCES names the exact path,
+     which is more useful than anything this could re-word. */
+  return {
+    cert: fs.readFileSync(certPath),
+    key: fs.readFileSync(keyPath),
+    ca: fs.readFileSync(clientCaPath),
+    /* requestCert alone only asks. rejectUnauthorized is what makes an
+       unauthenticated peer fail the handshake instead of arriving here as
+       an ordinary anonymous request. Both are required; neither is
+       configurable, because a "TLS on, verification off" mode would be
+       indistinguishable from plaintext for authentication purposes. */
+    requestCert: true,
+    rejectUnauthorized: true,
+    minVersion: 'TLSv1.2',
+  };
+}
+
+const TLS_OPTIONS = resolveTlsOptions();
 
 /* Where a brand-new tmux session's shell starts. Without an explicit `-c`,
    `tmux new-session` inherits the CWD of the spawning process itself -- this
@@ -389,8 +460,11 @@ function sendJson(res, status, obj) {
   res.end(body);
 }
 
-/* ── Request router ── */
-const server = http.createServer((req, res) => {
+/* ── Request router ──
+ * https.Server extends http.Server, so the request handler, the 'upgrade'
+ * listener registered below, and every res/req API used here behave
+ * identically under TLS -- only the transport underneath changes. */
+function requestHandler(req, res) {
   const parsed = new URL(req.url, 'http://localhost');
   const p = parsed.pathname;
 
@@ -479,7 +553,11 @@ const server = http.createServer((req, res) => {
 
   res.writeHead(404);
   res.end('Not found');
-});
+}
+
+const server = TLS_OPTIONS
+  ? https.createServer(TLS_OPTIONS, requestHandler)
+  : http.createServer(requestHandler);
 
 /* WebSocket upgrades for /term/<id>/ws (and any other upgrade requests
    ttyd's base-path issues under /term/<id>/*) */
@@ -514,12 +592,14 @@ function shutdownAllSessions() {
  * multiple independent handlers for the same signal. */
 function start() {
   server.listen(PORT, HOST, () => {
-    console.log('NomadTTY session-manager listening on ' + HOST + ':' + PORT);
+    console.log('NomadTTY session-manager listening on '
+      + (TLS_OPTIONS ? 'https' : 'http') + '://' + HOST + ':' + PORT
+      + (TLS_OPTIONS ? ' (mutual TLS required)' : ''));
   });
   return server;
 }
 
-module.exports = { sessions, spawnSession, closeSession, listSessions, syncManagedTmuxSessions, shutdownAllSessions, start, server, PORT };
+module.exports = { sessions, spawnSession, closeSession, listSessions, syncManagedTmuxSessions, shutdownAllSessions, start, server, PORT, TLS_MODE };
 
 /* Only when run directly (`node server/session-manager.js`) does this
  * module start itself AND install its own SIGTERM/SIGINT handling --

@@ -1,7 +1,42 @@
 # NomadTTY — Change Trace
 <!-- canonical source of truth | newest entries first -->
-<!-- last updated: 2026-08-04 -->
+<!-- last updated: 2026-08-07 -->
 <!-- add an entry for every notable change: what, why, affected areas, commit -->
+
+### [2026-08-07] Test suite no longer inherits a running service's configuration
+- **Change**: `tests/helpers/env.js` gained `isolatedEnv()`, which strips every
+  NomadTTY-owned variable before a child process is spawned, and its port overrides
+  moved from `SESSION_MANAGER_PORT`/`MCP_PORT` to `NOMADTTY_TEST_*`. Every spawner --
+  the Playwright `webServer`, `startManagedSessionManager`,
+  `startShutdownSessionManager`, and both standalone specs -- now uses it. The
+  `webServer` additionally pins `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=0` and its
+  own `TMUX_TMPDIR`.
+- **Rationale**: A deployed NomadTTY exports `SESSION_MANAGER_*` and `MCP_*` into every
+  terminal it hosts. Running the suite from one of those terminals made the test server
+  adopt the production port and, with `SESSION_MANAGER_MANAGE_ALL_TMUX_SESSIONS=1`
+  inherited and no private tmux socket, register every one of the user's real tmux
+  sessions. Teardown then DELETEd them all, and DELETE is destructive by design --
+  `tmux kill-session` on each. Observed destroying real work, not hypothetical.
+- **Affected areas**: `tests/helpers/env.js`, `tests/playwright.config.js`,
+  `tests/helpers/session-manager.js`, `tests/specs/session-lifecycle.spec.js`,
+  `tests/specs/session-manager-bind-host.spec.js`
+- **Related commit**: "fix(tests): isolate the suite from a running NomadTTY service"
+
+### [2026-08-07] Added an opt-in mutual-TLS transport and a direct ^C toolbar button
+- **Change**: `server/session-manager.js` gained `SESSION_MANAGER_TLS_MODE` with
+  `SESSION_MANAGER_TLS_CERT`, `_KEY` and `_CLIENT_CA`. In `mtls` mode the listener is an
+  `https.Server` requiring a verified client certificate; every misconfiguration aborts
+  startup. `src/kb.js` gained a `^C` button sending `0x03` directly.
+- **Rationale**: The transport change lets the manager bind a private interface for a
+  remote reverse proxy without the network being the only thing authenticating the
+  peer. The button exists because Android soft keyboards report keydown events with
+  `key === 'Unidentified'`, so the CTRL modifier's `k.length === 1` intercept can never
+  fire and CTRL+C silently sends a literal "c" on every touch keyboard.
+- **Affected areas**: `server/session-manager.js`, `src/kb.js`, `README.md`,
+  `tests/specs/session-manager-tls.spec.js`, `tests/specs/android-mobile-ux.spec.js`
+- **Related commits**: "feat(session-manager): add fail-closed mTLS transport mode",
+  "feat(kb): add a direct ctrl-c toolbar button"
+- **Related decisions**: 2026-08-07 mutual TLS terminates in the Session Manager
 
 ### [2026-08-04] Documented unified tmux management modes and proved UI/MCP parity
 - **Change**: Added isolated Playwright coverage for joining and destructively closing
