@@ -1,7 +1,7 @@
 *.swp
 *.swo
 .DS_Store
-node_modules/
+node_modules
 
 # package.json / package-lock.json are tracked at the repo root and under
 # tests/ (both now have real npm dependencies: the MCP server backend and
