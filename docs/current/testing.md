@@ -1,6 +1,7 @@
-# Claude Code — Tests and Verification Rules
-<!-- adapter; canonical source: docs/ai/engineering-rules.md (Verification section) -->
-<!-- last updated: 2026-07-29 -->
+# Testing and verification
+
+`tests/` is a self-contained Playwright E2E suite. Run it before you call any
+change to `src/kb.js` or `server/**` done.
 
 ## Current test infrastructure
 - `tests/` — a self-contained Playwright E2E suite (own `package.json`, boots
@@ -8,9 +9,9 @@
   Session Manager UI, terminal interaction, all 10 MCP tools, real-mobile-device
   rendering/UX (`specs/android-mobile-ux.spec.js`), and concurrent-interaction stress
   testing (`specs/android-mobile-stress.spec.js`) — both via Playwright's
-  `devices['Pixel 7']` emulation (see docs/ai/decision-log.md for why this is used
+  `devices['Pixel 7']` emulation (see ./decision-log.md for why this is used
   instead of a full Android emulator). Run: `cd tests && npm install && npx playwright
-  test`. 63 tests, must stay 63/63 passing (occasional isolated PTY-redraw-timing
+  test`. 87 tests (verified 2026-08-21), must stay 87/87 passing (occasional isolated PTY-redraw-timing
   flakes are a known class — see `tests/README.md`'s "A note on flakiness" — a
   *repeatable* failure on a specific test is the real signal).
   See `tests/README.md` for why terminal-output assertions read the ttyd WebSocket
@@ -21,7 +22,7 @@
 
 ### After any src/kb.js change
 1. `cd tests && npx playwright test specs/android-mobile-ux.spec.js
-   specs/android-mobile-stress.spec.js` — must stay 20/20 passing. Covers the
+   specs/android-mobile-stress.spec.js` — must stay 22/22 passing. Covers the
    mobile-specific checklist below, plus concurrent-interaction stress (typing/
    scrolling/rotation/keyboard-toggle during an actively streaming foreground
    process, including 6 dedicated keyboard-toggle-during-generation scenarios),
@@ -66,7 +67,7 @@
 2. `docker run --rm -p 18080:80 nomadtty-test` → open `http://localhost:18080`.
 
 ### After any server/session-manager.js, server/mcp/**, or server/main.js change
-1. `cd tests && npx playwright test` — must stay 63/63 passing. This alone covers what
+1. `cd tests && npx playwright test` — must stay 87/87 passing. This alone covers what
    used to be a manual checklist: both listeners booting with no port conflicts,
    `tools/list` returning all 10 tools with valid schemas, every tool's happy path and
    its validation-error paths, auth accept/reject, the boot-security refusal, and (for

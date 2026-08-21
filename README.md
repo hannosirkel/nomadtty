@@ -83,7 +83,7 @@ curl -fsSL https://raw.githubusercontent.com/shifulegend/nomadtty/main/install.s
 
 This installs the full, currently-recommended architecture: the mobile
 toolbar, multi-session Session Manager, and the MCP server for AI-agent
-terminal access — all in one path (see `docs/ai/decision-log.md`'s 2026-07-30
+terminal access — all in one path (see `docs/current/decision-log.md`'s 2026-07-30
 entry for why there is only one installer now, not two). The installer
 automatically:
 1. Installs `ttyd`, `tmux`, `nginx`, `nodejs`, `npm`, `git`, `openssl` via apt
@@ -316,7 +316,7 @@ self-contained IIFE with no dependencies, no build step, and no bundler.
 
 The Session Manager supports multiple concurrent named terminal sessions and
 exposes them to AI agents over MCP — this is what `install.sh`/Docker install
-and run by default (see `docs/ai/decision-log.md`'s 2026-07-30 entry for why
+and run by default (see `docs/current/decision-log.md`'s 2026-07-30 entry for why
 there is now one canonical deployment path instead of two).
 
 This backend is governed by the same [`AGENTS.md`](AGENTS.md) constraints as the rest
@@ -404,7 +404,7 @@ exact "heavy GUI overhead that crashes headless CI environments" failure mode
 to avoid. Playwright's device emulation reproduces every variable that
 actually matters for this project's mobile rendering (viewport, DPR, touch)
 on the same headless Chromium the rest of the suite already uses. See
-`docs/ai/decision-log.md` for the full write-up.
+`docs/current/decision-log.md` for the full write-up.
 
 `tests/specs/android-mobile-ux.spec.js` (4 tests, run via `npx playwright
 test specs/android-mobile-ux.spec.js`) exercises:
@@ -435,7 +435,7 @@ undiscovered bugs, all now fixed:
 1. **The canvas xterm.js renderer drew glyphs at the wrong size at real
    mobile DPR** (only ~20 characters visible where 48+ should fit). Default
    renderer changed to `dom`, the only one of the three verified correct both
-   headless and at real mobile DPR. See `docs/ai/mistakes.md` 2026-07-29-014.
+   headless and at real mobile DPR. See `docs/current/mistakes.md` 2026-07-29-014.
 2. **The CTRL/SHFT/ALT toolbar buttons double-sent keystrokes**: tapping
    CTRL then pressing a key sent both the intercepted control byte *and* the
    raw, unmodified character, because the intercept never called
@@ -464,7 +464,7 @@ without the network dependency, cost, or non-determinism of a real API call on e
 test run. (One manual spot-check against the `claude` CLI confirmed the traffic-pattern
 theory and, interestingly, found `claude -p` doesn't incrementally stream to a
 non-interactive terminal at all — it prints nothing for several seconds, then dumps its
-whole response at once — see `docs/ai/decision-log.md`.)
+whole response at once — see `docs/current/decision-log.md`.)
 
 Base scenarios: scrolling and typing during an active stream, device rotation
 (portrait → landscape → portrait) with the on-screen keyboard held "open", rapid Fn-row
@@ -570,7 +570,7 @@ This starts two listeners in one process:
 
 The MCP server refuses to start bound to a non-loopback address without
 `MCP_AUTH_TOKEN` set (set `MCP_ALLOW_INSECURE=1` to explicitly override for local
-testing — never in production). See `.claude/rules/config.md` for the full list of
+testing — never in production). See `docs/current/configuration.md` for the full list of
 `MCP_*` / `SESSION_MANAGER_*` / `TTYD_BASE_PORT` / `TTYD_RENDERER_TYPE` environment
 variables.
 
@@ -605,7 +605,7 @@ integers are omitted here as noise) — not hand-transcribed from memory.
 
 NomadTTY's terminals are text-mode (ttyd/tmux), so this returns an ANSI/text capture
 of the viewport rather than a pixel image — there's no server-side pixel renderer in
-this architecture (see `docs/ai/decision-log.md`).
+this architecture (see `docs/current/decision-log.md`).
 
 ```json
 {
@@ -1018,6 +1018,43 @@ NOMADTTY_HOST=terminal.yourdomain.com sudo -E bash -c \
 
 ---
 
+## What this repository owns
+
+| | |
+|---|---|
+| **Owns** | the mobile keyboard toolbar (`src/kb.js`), the Session Manager UI/API and terminal proxy (`server/session-manager.js`), the MCP server (`server/mcp/**`), the composition root (`server/main.js`), and its own packaging: `Dockerfile`, `install.sh`, `docker-entrypoint.sh`, `nginx/ttyd.conf`, `systemd/`, and the Playwright suite in `tests/` |
+| **Does not own** | [ttyd], [xterm.js] (bundled inside ttyd), [tmux], nginx, or Node.js. It configures and drives them. Report a bug in one of those upstream |
+| **Visibility** | public, and it must stay safe to publish. Never commit a password, token, key, or a real `/etc/nomadtty/nomadtty.env`. `MCP_AUTH_TOKEN` is generated at install time and never committed |
+| **Fork status** | a maintained fork; development happens here. See [docs/current/upstream.md](docs/current/upstream.md) for provenance, licence obligations, and the local delta |
+
+[xterm.js]: https://github.com/xtermjs/xterm.js
+
+## Develop and test
+
+```bash
+git clone https://github.com/hannosirkel/nomadtty.git && cd nomadtty
+npm ci                       # server runtime dependencies
+cp .env.example .env         # every server/** env var, documented
+npm start                    # Session Manager + MCP, 127.0.0.1:4000 and :4200
+
+cd tests && npm ci && npx playwright test   # 63 end-to-end tests
+```
+
+The Playwright suite boots `server/main.js` itself. It needs `ttyd` and `tmux` on
+`PATH` and will not run without them. `.github/workflows/ci.yml` runs the suite,
+`shellcheck`, a `docker build`, and an `nginx -t` on every push and pull request.
+
+## Documentation map
+
+| Where | What |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | the authoritative instructions for any agent or contributor working here. `CLAUDE.md` and `.github/copilot-instructions.md` are pointers to it |
+| [`docs/current/`](docs/current/) | how it works today: [invariants](docs/current/invariants.md), [engineering rules](docs/current/engineering-rules.md), [configuration](docs/current/configuration.md), [infrastructure](docs/current/infrastructure.md), [testing](docs/current/testing.md), [project overview](docs/current/project-overview.md), [upstream delta](docs/current/upstream.md), [mistakes](docs/current/mistakes.md), [change trace](docs/current/change-trace.md) |
+| [`docs/decisions/`](docs/decisions/) | numbered decision records. [`decision-log.md`](docs/current/decision-log.md) is the historical log, kept whole and closed to new entries |
+| [hannosirkel/architecture](https://github.com/hannosirkel/architecture) | cross-repository standards, the repository catalogue, and multi-repository initiatives. `AGENTS.md`'s managed section is generated from it |
+
+---
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for coding standards, branch naming
@@ -1037,7 +1074,7 @@ NomadTTY itself is licensed under [PolyForm Shield 1.0.0](https://polyformprojec
 — see [LICENSE](LICENSE). In plain terms: you're free to use, self-host, modify, and
 distribute NomadTTY for any purpose, including at a company, **except** to build a
 product or service that competes with NomadTTY itself. This is a source-available
-license, not an OSI-approved open-source one — see `docs/ai/decision-log.md` for the
+license, not an OSI-approved open-source one — see `docs/current/decision-log.md` for the
 reasoning behind the switch from MIT.
 
 Third-party components (ttyd, xterm.js, tmux, nginx) are credited in [NOTICE](NOTICE)

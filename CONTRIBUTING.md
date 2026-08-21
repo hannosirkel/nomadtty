@@ -15,14 +15,13 @@ All changes go to `main` via a pull request. Direct pushes to `main` are not all
 
 This repo uses **Claude Code**, **GitHub Copilot**, and **Google Antigravity** as active development agents. If you are one of these agents, or are using one:
 
-- **Start every session** by reading `AGENTS.md` (or the tool-specific entrypoint: `CLAUDE.md`, `.github/copilot-instructions.md`, or `gemini/GEMINI.md`).
-- The canonical project memory lives in `docs/ai/`. All agents must update these files proactively — not just on request.
-- Agents must synchronise **all three adapter stacks** (Claude, Copilot, Antigravity) at the end of every session. See `docs/ai/tool-sync-policy.md`.
-- Never repeat a mistake documented in `docs/ai/mistakes.md`.
+- **Start every session** by reading `AGENTS.md`. It is the one authoritative instruction file. `CLAUDE.md` and `.github/copilot-instructions.md` are pointers to it and hold no rule of their own.
+- The detail lives in `docs/current/`. Update the one file that owns a fact — never restate it in a second file. See `docs/decisions/001-consolidate-agent-instructions-into-agents-md.md`.
+- Never repeat a mistake documented in `docs/current/mistakes.md`.
 
 ## Coding rules (short version)
 
-Full rules in `.claude/rules/` / `.github/instructions/` / `.agents/rules/`.
+Full rules in `docs/current/engineering-rules.md` and `docs/current/invariants.md`.
 
 - `src/kb.js` is a single IIFE. No imports, no bundler, no dependencies.
 - Functions < 30 lines. New keys go in the `NAV`/`FK`/`FK_CODES` tables.
@@ -42,9 +41,9 @@ Full rules in `.claude/rules/` / `.github/instructions/` / `.agents/rules/`.
 
 ## Documentation
 
-- Update `docs/ai/change-trace.md` for every notable change.
-- Update `docs/ai/decision-log.md` if an architectural decision was made.
-- Update `docs/ai/mistakes.md` immediately if you found and fixed a mistake.
+- Update `docs/current/change-trace.md` for every notable change.
+- Add a numbered record in `docs/decisions/` if an architectural decision was made. `docs/current/decision-log.md` is the historical log and is closed to new entries.
+- Update `docs/current/mistakes.md` immediately if you found and fixed a mistake.
 - Update `README.md` if behaviour, keyboard layout, or architecture changed.
 - Update `CHANGELOG.md`'s `[Unreleased]` section for every user-facing change.
 

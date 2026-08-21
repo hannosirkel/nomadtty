@@ -18,7 +18,7 @@ Raw `ttyd` is never run standalone by any deployment path; it's spawned per-sess
 split (nginx pointed at the Session Manager since commit `55a5208`, while
 Dockerfile/install.sh still ran raw ttyd on the old port) meant every `docker run`/
 `install.sh` deployment served `502 Bad Gateway` on every request — see
-`docs/ai/mistakes.md` 2026-07-30-001 for the full incident.
+`docs/current/mistakes.md` 2026-07-30-001 for the full incident.
 
 ## Stack and Key Dependencies
 
@@ -41,7 +41,7 @@ Dockerfile/install.sh still ran raw ttyd on the old port) meant every `docker ru
 no transpiler, no npm — since it's injected into each session's page with no build
 step available. The Node backend (`server/**`) is a separate context and does
 use npm dependencies (see the `@modelcontextprotocol/sdk` entry above and
-`docs/ai/decision-log.md`'s "First production npm dependency" entry for why).
+`docs/current/decision-log.md`'s "First production npm dependency" entry for why).
 
 ## Architecture
 
@@ -110,7 +110,7 @@ keeps sessions alive and all-session management rediscovers them after restart.
 
 ### Why the MCP server is a second port, not a route on the Session Manager
 The Session Manager server binds `127.0.0.1` only and has zero authentication
-by design (see `docs/ai/decision-log.md`). Terminal-control MCP tools need to
+by design (see `docs/current/decision-log.md`). Terminal-control MCP tools need to
 be reachable by LAN agents, so they run on their own listener (`MCP_PORT`,
 `MCP_HOST`) with mandatory bearer-token auth (`server/mcp/auth.js`), rather
 than widening the Session Manager's own bind address and inheriting its lack
@@ -177,7 +177,7 @@ NOTICE                     — third-party license attributions (required)
 6. **MCP server ↔ session-manager registry**: same process, same in-memory `sessions` Map,
    no network hop (`server/main.js` wires both to the same registry).
 7. **Docker/install.sh ↔ host**: port 80 (nginx) and 4200 (MCP) published/exposed;
-   `NOMADTTY_HOST`/`MCP_AUTH_TOKEN`/etc. env vars — see `.claude/rules/config.md`.
+   `NOMADTTY_HOST`/`MCP_AUTH_TOKEN`/etc. env vars — see `docs/current/configuration.md`.
 8. **Tailscale ↔ nginx**: Tailscale Serve can front nginx with automatic HTTPS on ts.net —
    an alternative to `install.sh`'s `NOMADTTY_TLS=certbot` for operators already on Tailscale.
 
@@ -189,13 +189,13 @@ NOTICE                     — third-party license attributions (required)
   vendors it internally; not surfaced by the package manager) — low-value to chase
   further unless a version-specific xterm.js bug is suspected.
 - **Resolved (2026-07-30):** deliberately **not** hard-pinning exact package versions —
-  see `.claude/rules/infra.md`'s Dockerfile rules for why (both apk's and apt's official
+  see `docs/current/infrastructure.md`'s Dockerfile rules for why (both apk's and apt's official
   archives generally retain only the current version, so a hard pin risks the build
   breaking outright once the archive rotates, a worse failure mode than an unpinned
   "floating latest"). Actual versions recorded in the Stack table above instead.
 - **Declined (2026-07-30, explicit user decision):** multi-user/multi-tenant access
   control. Open LAN/Tailscale access to the webapp and MCP is the intended model, not a
-  gap — see `docs/ai/decision-log.md`'s matching entry. Do not re-propose without the
+  gap — see `docs/current/decision-log.md`'s matching entry. Do not re-propose without the
   user raising it again.
 - TODO: `Content-Security-Policy` nginx header (SECURITY.md's Low-priority item) —
   deliberately deferred, needs compatibility testing against kb.js's inline WS hook and

@@ -1,6 +1,9 @@
 # NomadTTY — Engineering Rules
-<!-- canonical source of truth | update this file first, then sync tool adapters -->
-<!-- last updated: 2026-07-29 -->
+
+The constraints this repository imposes on its own code, beyond the central
+[standards](https://github.com/hannosirkel/architecture/tree/main/standards).
+[`AGENTS.md`](../../AGENTS.md) is the entry point; this file holds the detail.
+[`invariants.md`](./invariants.md) holds the rules that break the product.
 
 ## Modularity Requirements
 - **One responsibility per file.** `kb.js` handles only toolbar UI and PTY input.
@@ -55,6 +58,33 @@
 - **No silent failures**: shell scripts must emit clear error messages to stderr
   before any `exit 1`.
 
+## Composition Principle
+- Prefer composition and small isolated pieces over abstraction.
+- Reuse an existing pattern before introducing a new one.
+- Three similar lines are better than a premature helper.
+
+## Documentation Discipline
+- Record a durable fact in `docs/current/` as part of the same change, not after it.
+- Every mistake gets a [mistakes.md](./mistakes.md) entry immediately, newest first.
+- Every notable change gets a [change-trace.md](./change-trace.md) entry before the commit.
+- Every new architectural decision gets a numbered record in
+  [`docs/decisions/`](../decisions/). [decision-log.md](./decision-log.md) is the
+  historical log and stays append-only; do not add to it.
+- Date every entry.
+- Keep documents concise, factual, and specific to this repository.
+
+## Comment Style in Code
+- Add a comment only when the WHY is non-obvious.
+- Add a date when documenting a workaround, a risk, or a temporary constraint.
+- Do not comment WHAT the code does — names do that.
+- Do not reference issue numbers or PR names in code comments. They rot.
+
+## README.md
+- `README.md` is user-facing. Keep it accurate against the current architecture,
+  the keyboard reference, and the install steps.
+- If the toolbar layout changes, update the Keyboard Toolbar Reference table.
+- If the architecture diagram changes, update the diagram.
+
 ## Verification Expectations
 - After any change to `src/kb.js`:
   1. Reload nginx (`sudo systemctl reload nginx` or container restart).
@@ -96,24 +126,43 @@
 ## Definition of Done
 A task is done when:
 - [ ] Code changes are complete and follow the rules above.
-- [ ] Manual verification was performed per the Verification Expectations above.
+- [ ] The Playwright suite passes — see [testing.md](./testing.md).
 - [ ] Any newly discovered durable rule is added to this file.
-- [ ] `docs/ai/change-trace.md` has a new entry.
-- [ ] `docs/ai/mistakes.md` is updated if a mistake was found.
-- [ ] `docs/ai/decision-log.md` is updated if an architectural decision was made.
-- [ ] Tool-specific adapter files are synchronized (see `docs/ai/tool-sync-policy.md`).
+- [ ] [change-trace.md](./change-trace.md) has a new entry.
+- [ ] [mistakes.md](./mistakes.md) is updated if a mistake was found.
+- [ ] A decision record exists in [`docs/decisions/`](../decisions/) if an
+      architectural decision was made.
 - [ ] A commit checkpoint is proposed or executed.
 
+## Commits
+Format: `<type>(<scope>): <imperative summary, ≤ 72 chars>`, then a body saying
+what changed and why, then a footer.
+
+| Type | When to use |
+|------|------------|
+| `feat` | New feature in toolbar, backend, installer, or Docker image |
+| `fix` | Bug fix — reference the [mistakes.md](./mistakes.md) entry if one exists |
+| `chore` | Docs, config, dependency updates, repo scaffolding |
+| `refactor` | Code restructured without behaviour change |
+| `test` | Test files added or updated |
+| `infra` | Dockerfile, nginx config, systemd, install.sh changes |
+| `ci` | GitHub Actions, CI/CD pipeline changes |
+
+Scopes, most specific first: `kb.js`, `session-manager`, `mcp`, `nginx`,
+`systemd`, `docker`, `install`, `tests`, `docs`, `rules`.
+
+- One logical change per commit. Do not bundle a feature with a style fix.
+- If part of a commit could be reverted independently, split it.
+- Verify before committing. `fix: various fixes` and `update files` say nothing.
+
 ## Branching, PR, and Release Hygiene
-- **Never push directly to `main`.** All changes must go via a branch and a pull request.
 - Branch names: `feat/<slug>`, `fix/<slug>`, `chore/<slug>`.
 - PRs must use `.github/PULL_REQUEST_TEMPLATE.md`. All checklist items must be addressed.
-- CI must pass (`shellcheck` + `docker build`) before merging.
 - Releases are tagged: `v<major>.<minor>.<patch>`. Tag from `main` after merge.
 - The `CODEOWNERS` file routes all PR reviews to `@shifulegend`.
 - Community health files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
   `SUPPORT.md`) are living documents. Update them when contribution rules or
-  security posture changes, exactly as you would update `docs/ai/**`.
+  security posture changes.
 
 ## Security / Safety Constraints
 - ttyd **must** listen on `127.0.0.1` only, never `0.0.0.0`. Network exposure
@@ -145,3 +194,14 @@ A task is done when:
   - `send_keystroke`'s "named" key mode is restricted to an explicit allowlist grammar
     (`NAMED_KEY_RE` in `validation.js`) to stop a key value from being misparsed as a
     tmux CLI flag — a different, narrower concern than shell injection.
+
+## Rendering Cost
+The primary UI is a terminal emulator. Avoid heavy DOM reflows. Evaluate any change
+that touches rendering, layout, or frequent re-renders for reflow and repaint cost
+before merging. Prefer virtualised rendering, batched updates, and off-DOM
+computation. (Added 2026-07-29.)
+
+## CI and Lint Integrity
+Never skip, disable, or remove a CI test or a lint rule, even when it appears to
+block progress. If a rule looks wrong, flag it for human review instead of
+bypassing it. (Added 2026-07-29.)

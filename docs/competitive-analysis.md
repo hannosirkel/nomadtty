@@ -1,5 +1,5 @@
 # NomadTTY — Competitive & Adoption-Readiness Analysis
-<!-- Human/product-facing report — not part of docs/ai/'s AI-agent memory tree. -->
+<!-- Human/product-facing report — not part of docs/current/'s agent memory tree. -->
 <!-- Prepared: 2026-07-30 -->
 
 This report evaluates NomadTTY the way an outside adopter would evaluate any
@@ -183,8 +183,8 @@ that gap either.
 
 **Status update (2026-07-30):** following an explicit "no compromise, implement
 everything" follow-up request, every item below except #10 (declined by the operator)
-has since been implemented and verified — see `docs/ai/decision-log.md` and
-`docs/ai/change-trace.md` for the full record of each change, including two real,
+has since been implemented and verified — see `docs/current/decision-log.md` and
+`docs/current/change-trace.md` for the full record of each change, including two real,
 previously-latent bugs found and fixed along the way (a live `502 Bad Gateway` on the
 shipped Docker/install.sh paths, and an incorrect long-standing claim that Alpine lacks
 a ttyd package).
@@ -219,7 +219,7 @@ a ttyd package).
 ### Product/UX (longer-term)
 10. ~~Evaluate real multi-user access control~~ — **explicitly declined by the operator
     (2026-07-30)**: open LAN/Tailscale access to the webapp and MCP is the intended
-    model, not a gap. See `docs/ai/decision-log.md`'s matching entry. Do not re-propose
+    model, not a gap. See `docs/current/decision-log.md`'s matching entry. Do not re-propose
     without the operator raising it again.
 11. ~~Revisit TLS/reverse-proxy defaults for the legacy model~~ — **done (2026-07-30)**:
     `install.sh NOMADTTY_TLS=certbot` obtains a Let's Encrypt cert automatically.

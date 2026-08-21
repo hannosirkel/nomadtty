@@ -1,14 +1,14 @@
-# Claude Code — Infrastructure Rules
-<!-- adapter; canonical source: docs/ai/engineering-rules.md -->
-<!-- covers: Dockerfile, nginx, systemd, install.sh, server/main.js -->
-<!-- last updated: 2026-07-30 -->
+# Infrastructure
+
+One deployment model: `Dockerfile`, `docker-entrypoint.sh`, and `install.sh` all
+install Node.js and run `server/main.js`. Raw `ttyd` is never run standalone.
 
 ## Resolved: Dockerfile/install.sh now run the Session Manager + MCP backend
 As of 2026-07-30, `Dockerfile`, `docker-entrypoint.sh`, and `install.sh` all install
 Node.js and run `server/main.js` (Session Manager + MCP) — the same architecture that
 runs production `terminal.pz.net` — instead of raw `ttyd` directly. There is one
-deployment model now. See `docs/ai/decision-log.md`'s 2026-07-30 entry and
-`docs/ai/mistakes.md` 2026-07-30-001 for why this was urgent: the previous raw-ttyd
+deployment model now. See `./decision-log.md`'s 2026-07-30 entry and
+`./mistakes.md` 2026-07-30-001 for why this was urgent: the previous raw-ttyd
 Docker/install.sh paths were serving `502 Bad Gateway` on every request, since
 `nginx/ttyd.conf` had already been pointed at the Session Manager (commit `55a5208`)
 while nothing ran it. Do not reintroduce a raw-ttyd-only Docker/install.sh path without
@@ -16,7 +16,7 @@ also reverting `nginx/ttyd.conf`'s `proxy_pass` target to match.
 
 ## Dockerfile rules
 - Base: `alpine:3.20` (switched from `ubuntu:26.04` on 2026-07-30 — see
-  `docs/ai/decision-log.md`'s matching entry and `docs/ai/mistakes.md` 2026-07-30-004:
+  `./decision-log.md`'s matching entry and `./mistakes.md` 2026-07-30-004:
   the original 2026-06-20 "alpine has no ttyd apt package" rationale was actually
   incorrect even at the time — `ttyd`/`nodejs`/`npm`/`nginx`/`tmux` are all in Alpine's
   `community`/`main` repos — found only once someone actually checked instead of
@@ -46,7 +46,7 @@ also reverting `nginx/ttyd.conf`'s `proxy_pass` target to match.
   archives generally retain only the current version of each package, so a hard pin
   would eventually 404 when the archive rotates, trading reproducibility for a *worse*
   failure mode (the build breaking outright). The actually-installed versions are
-  recorded in `docs/ai/project-overview.md` instead, for audit purposes.
+  recorded in `./project-overview.md` instead, for audit purposes.
 - `.dockerignore` excludes `.git`, `node_modules`, `tests`, `docs` from the build context.
 
 ## nginx rules
@@ -62,7 +62,7 @@ also reverting `nginx/ttyd.conf`'s `proxy_pass` target to match.
   into the `location /` block via `sed` insertion after the `location / {` line — the
   htpasswd file **must** be `chown root:www-data` (nginx's worker user on Debian/Ubuntu),
   not just root-owned, or every request 500s (`open() ... Permission denied` in the nginx
-  error log) — found and fixed while implementing this; see `docs/ai/mistakes.md`.
+  error log) — found and fixed while implementing this; see `./mistakes.md`.
 - `install.sh`'s optional `NOMADTTY_TLS=certbot` runs `certbot --nginx` after nginx is
   already live serving the domain over HTTP (required for the HTTP-01 challenge) —
   failure must not abort the install (`if certbot ...; then ... else ...; fi`, never bare
@@ -87,7 +87,7 @@ also reverting `nginx/ttyd.conf`'s `proxy_pass` target to match.
 ## install.sh rules
 - `set -euo pipefail` at top.
 - `[ "$(id -u)" -ne 0 ]` root check at top, with clear error message.
-- All config values must come from env vars (see `.claude/rules/config.md`'s full table)
+- All config values must come from env vars (see [configuration.md](./configuration.md)'s full table)
   with defaults; `NOMADTTY_HOST` is validated against a hostname regex before use in `sed`.
 - `curl -fsSL`/`git clone --depth 1` for all remote fetches.
 - `shellcheck install.sh` must pass before committing.

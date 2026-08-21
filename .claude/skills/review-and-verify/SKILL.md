@@ -7,12 +7,12 @@ Ensures every change is verified at its surface before a commit is proposed.
 
 ## Steps
 1. Identify which file(s) changed (kb.js / nginx / systemd / Dockerfile / install.sh).
-2. Run the relevant verification checklist from `.claude/rules/tests.md`.
+2. Run the relevant verification checklist from `docs/current/testing.md`.
 3. State what was verified and what remains unverified.
 4. Check that all modified markdown files are synchronised with the code.
 5. If a mistake was found during verification:
    - Fix it.
-   - Add a `docs/ai/mistakes.md` entry.
+   - Add a `docs/current/mistakes.md` entry.
    - Update the relevant rule file.
-6. Propose exact commit message following `docs/ai/commit-log-guidance.md`.
+6. Propose exact commit message following `docs/current/engineering-rules.md`'s Commits section.
 7. If git is available, commit after all checks pass.

@@ -1,6 +1,7 @@
-# Claude Code — Configuration Rules
-<!-- adapter; canonical source: docs/ai/engineering-rules.md (No-Hardcoding section) -->
-<!-- last updated: 2026-08-04 -->
+# Configuration
+
+Every value that can differ between deployments is an environment variable or a
+config-file setting. This file lists them all.
 
 ## Environment variables — install.sh (installer-only, not read by server/** at runtime)
 | Variable | Default | Used in |
@@ -40,7 +41,7 @@
 | `SESSION_MANAGER_PRESERVE_TMUX_ON_SHUTDOWN` | `0` | set to literal `1` to preserve tmux during backend shutdown; configure with all-session management for durable restarts |
 
 **Resolved (2026-07-30):** `Dockerfile`/`install.sh`/`systemd/nomadtty.service` now install
-and run the Session Manager + MCP backend directly — see `docs/ai/decision-log.md`'s
+and run the Session Manager + MCP backend directly — see `./decision-log.md`'s
 2026-07-30 entry. There is one deployment model now, not two; the env vars above are wired
 into both Docker and `install.sh`.
 
@@ -78,7 +79,7 @@ process env file. See `install.sh`'s `_stored()` helper.
 The Session Manager (`server/session-manager.js`'s `injectToolbar()`) injects the mobile
 toolbar's `<script>` tag and WebSocket hook directly into each session's HTML head — nginx
 itself no longer does `sub_filter` HTML rewriting for the main vhost (see
-`docs/ai/decision-log.md`'s 2026-07-30 entry; the injected content itself is unchanged from
+`./decision-log.md`'s 2026-07-30 entry; the injected content itself is unchanged from
 the old sub_filter version, just relocated to server-side templating).
 
 ## Security-related config (nginx/ttyd.conf, install.sh)
