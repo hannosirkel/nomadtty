@@ -1,7 +1,27 @@
 # NomadTTY — Change Trace
 <!-- canonical source of truth | newest entries first -->
-<!-- last updated: 2026-08-07 -->
+<!-- last updated: 2026-08-23 -->
 <!-- add an entry for every notable change: what, why, affected areas, commit -->
+
+### [2026-08-23] install.sh: hash the Basic Auth password via `openssl passwd -stdin`, not as an argv word
+- **Timestamp**: 2026-08-23 UTC
+- **Change**: `NOMADTTY_BASIC_AUTH`'s password was passed to `openssl passwd -apr1` as a
+  command-line argument inside an inline command substitution. A password starting with
+  `-` is parsed by openssl as an option, so the hash came back empty — and because a
+  failed command substitution used as a `printf` *argument* is invisible to
+  `set -euo pipefail`, the installer wrote a hash-less `admin:` line to the htpasswd file
+  and reported success, leaving an nginx auth realm no password could open. The password
+  now goes in on stdin (`printf '%s\n' "$BA_PASS" | openssl passwd -apr1 -stdin`) into a
+  `BA_HASH` variable, guarded by an `if !` that aborts with a clear error on openssl
+  failure or an empty result. Side benefit: the plaintext password no longer appears in
+  the host's `ps` output.
+- **Verified**: Reproduced the original silent corruption (`admin:-n` → `od -c` shows
+  `a d m i n : \n`, script exit 0); the fixed block hashes `hunter2`, `-n`, `-help`, `--`
+  and `p@ss w:rd$#` correctly, each re-verifying against its own salt.
+  `shellcheck install.sh` clean (run via `koalaman/shellcheck:stable`).
+- **Affected areas**: `install.sh`, `docs/ai/mistakes.md`, `docs/ai/change-trace.md`,
+  `CHANGELOG.md`, `.claude/rules/infra.md`, `.github/instructions/infra.instructions.md`,
+  `.agents/rules/infra.md`.
 
 ### [2026-08-07] Test suite no longer inherits a running service's configuration
 - **Change**: `tests/helpers/env.js` gained `isolatedEnv()`, which strips every

@@ -1,7 +1,42 @@
 # NomadTTY — Mistake Log
 <!-- canonical source of truth | newest entries first -->
-<!-- last updated: 2026-07-31 -->
+<!-- last updated: 2026-08-23 -->
 <!-- update immediately when a mistake is found; propagate lessons to engineering-rules.md -->
+
+---
+
+### [2026-08-23-001] install.sh's `NOMADTTY_BASIC_AUTH` password went to `openssl passwd` as an argv word — a password starting with `-` silently produced a hash-less htpasswd line
+- **Timestamp**: 2026-08-23 UTC
+- **Summary**: `install.sh` validated `NOMADTTY_BASIC_AUTH` only as `user:password`
+  (`grep -qE '^[^:]+:.+$'`), then hashed the password with
+  `printf '%s:%s\n' "$BA_USER" "$(openssl passwd -apr1 "$BA_PASS")"`. Any password that
+  openssl reads as an option — `-n`, `-help`, `--`, anything leading with `-` — made
+  openssl exit 1 with `passwd: Unknown option: -n` on stderr, and the installer wrote
+  `admin:` (username, colon, empty hash) to `/etc/nginx/nomadtty.htpasswd` and reported a
+  successful install. The operator gets an nginx Basic Auth realm that no password opens.
+- **Root cause**: Two separate things, both needed for the silent failure:
+  (1) the format check validates the *shape* of the value, not whether it is safe as an
+  openssl argv word — a `user:password` string can be perfectly well-formed and still be
+  syntactically an option to the command it is passed to; (2) `set -euo pipefail` does not
+  abort on a command substitution used as an *argument* — only `printf`'s own exit status
+  counts, and `printf` happily prints the empty string it was handed.
+- **Affected files**: `install.sh` (the `NOMADTTY_BASIC_AUTH` htpasswd-generation step).
+- **Detection method**: Reproduced directly with `NOMADTTY_BASIC_AUTH='admin:-n'` against
+  the exact validation + hashing lines lifted out of `install.sh`: validation passed,
+  openssl printed its usage error, the script continued with exit status 0, and
+  `od -c` on the output file showed `a d m i n : \n` — the whole hash field missing.
+- **Correction**: Feed the password on stdin (`printf '%s\n' "$BA_PASS" | openssl passwd
+  -apr1 -stdin`), capture it into `BA_HASH` inside an `if !` guard, and abort with a clear
+  error if openssl fails or returns empty. Verified with `hunter2`, `-n`, `-help`, `--`,
+  and `p@ss w:rd$#`: every one now produces a hash that re-verifies against the same salt.
+  `-stdin` also keeps the plaintext password out of the host's `ps` output, which the
+  argv form leaked to every local user for the life of the call.
+- **Prevention rule**: Never pass operator-supplied data as a leading argv word to a
+  command that parses options there — use the command's stdin/`--`/`-in` form. And a
+  command substitution that produces a *value* (as opposed to being a whole command) is
+  invisible to `set -e`: assign it to a variable first, check the status and the emptiness
+  of the result, then use it. A format-validation regex that proves a value is well-shaped
+  proves nothing about whether the next tool will accept it as an argument.
 
 ---
 
