@@ -22,3 +22,7 @@
 - `docker run --rm -p 18080:80 nomadtty-test` → toolbar loads.
 
 ## Never claim done without stating what was verified and what was not.
+
+- Test helpers shelling out to a system CLI must use only options available in the
+  oldest supported version (CI's `ubuntu-latest` OpenSSL is 3.0.x, not the developer's
+  3.5+). See `docs/ai/mistakes.md` 2026-08-23-002.

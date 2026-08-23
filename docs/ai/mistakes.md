@@ -5,6 +5,36 @@
 
 ---
 
+### [2026-08-23-002] The mTLS spec's PKI used `openssl x509 -not_before/-not_after`, options that only exist in OpenSSL 3.5+ — every test in the file failed on CI while passing locally
+- **Timestamp**: 2026-08-23 UTC
+- **Summary**: `tests/specs/session-manager-tls.spec.js`'s `createPki()` built its
+  expired client certificate with `openssl x509 -req ... -not_before 20200101000000Z
+  -not_after 20200102000000Z`. Those two options were added in OpenSSL 3.5 (2025).
+  GitHub's `ubuntu-latest` runner ships OpenSSL 3.0.x, which rejects them with
+  `x509: Use -help for summary.` — and because the failure happens inside `createPki()`,
+  called from `beforeAll`, it took down *both* describe blocks in the file, not just the
+  expired-certificate case: 3 failed, 9 never ran. The author's machine has OpenSSL 3.6,
+  so the suite was green locally and red on every PR.
+- **Root cause**: A test helper depended on a very recent option of an external CLI whose
+  version is set by the CI image, not by the repo. Nothing pins or checks that version,
+  and no local run could have revealed it.
+- **Affected files**: `tests/specs/session-manager-tls.spec.js`.
+- **Detection method**: The CI log named the exact failing argv. Reproduced with the
+  unmodified spec in `node:22-bookworm` (OpenSSL 3.0.20) — same error, same place — and
+  confirmed the fix in the same container.
+- **Correction**: Issue the expired certificate with `openssl ca -startdate/-enddate`
+  (present since OpenSSL 1.x) against a throwaway CA database/serial/config written into
+  the same temp dir. Verified on both OpenSSL 3.0.20 and 3.6.2: identical
+  `notBefore=Jan 1 00:00:00 2020 / notAfter=Jan 2 00:00:00 2020` window, valid client
+  cert still accepted (200), expired and rogue certs still rejected by the handshake.
+- **Prevention rule**: A test helper that shells out to a system CLI must stay within the
+  option set of the *oldest* version any supported environment ships — the CI runner's,
+  not the developer's. `openssl version` differs by years between a current
+  macOS/Homebrew box and `ubuntu-latest`. When a green local suite goes red on CI with a
+  usage error rather than an assertion failure, suspect a version skew in a shelled-out
+  tool first. And note the blast radius: an exception in `beforeAll` fails every test in
+  the file, so one unsupported option looks like a broad regression.
+
 ### [2026-08-23-001] install.sh's `NOMADTTY_BASIC_AUTH` password went to `openssl passwd` as an argv word — a password starting with `-` silently produced a hash-less htpasswd line
 - **Timestamp**: 2026-08-23 UTC
 - **Summary**: `install.sh` validated `NOMADTTY_BASIC_AUTH` only as `user:password`

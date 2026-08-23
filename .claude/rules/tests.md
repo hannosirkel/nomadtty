@@ -16,6 +16,11 @@
   See `tests/README.md` for why terminal-output assertions read the ttyd WebSocket
   stream / tmux capture text rather than the rendered DOM/canvas or raw substring counts.
 - Everything else (legacy nginx/ttyd model) is still manual verification.
+- Any test helper that shells out to a system CLI must stay inside the option set of the
+  **oldest** version a supported environment ships — CI's, not the developer's. GitHub's
+  `ubuntu-latest` runner has OpenSSL 3.0.x; a Homebrew macOS box has 3.6. A green local
+  suite going red on CI with a *usage* error (not an assertion failure) is that skew.
+  See `docs/ai/mistakes.md` 2026-08-23-002.
 
 ## Verification checklist per change type
 

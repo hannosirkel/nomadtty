@@ -70,6 +70,35 @@ function createPki() {
     '-out', file(certName), '-extfile', file(ext), ...extraArgs,
   ]);
 
+  /* `openssl ca` needs a CA database, a serial file and a config section;
+     all three are throwaway, alongside the keys in the same temp dir. */
+  const signWithValidity = (csrName, certName, ext, startDate, endDate) => {
+    fs.writeFileSync(file('ca-index.txt'), '');
+    fs.writeFileSync(file('ca-serial'), '01\n');
+    fs.writeFileSync(file('ca.cnf'), [
+      '[ca]',
+      'default_ca = CA_default',
+      '',
+      '[CA_default]',
+      `database = ${file('ca-index.txt')}`,
+      `serial = ${file('ca-serial')}`,
+      `new_certs_dir = ${dir}`,
+      `certificate = ${file('ca.crt')}`,
+      `private_key = ${file('ca.key')}`,
+      'default_md = sha256',
+      'policy = policy_any',
+      'email_in_dn = no',
+      'unique_subject = no',
+      '',
+      '[policy_any]',
+      'commonName = supplied',
+      '',
+    ].join('\n'));
+    openssl(['ca', '-batch', '-notext', '-config', file('ca.cnf'),
+      '-in', file(csrName), '-out', file(certName), '-extfile', file(ext),
+      '-startdate', startDate, '-enddate', endDate]);
+  };
+
   csr('server.key', 'server.csr', '/CN=nomadtty.devbox.internal');
   sign('server.csr', 'server.crt', 'ca.crt', 'ca.key', 'server.ext', ['-days', '1']);
 
@@ -77,9 +106,16 @@ function createPki() {
   sign('client.csr', 'client.crt', 'ca.crt', 'ca.key', 'client.ext', ['-days', '1']);
 
   /* Same CA, same subject -- only the validity window differs, so this
-     isolates expiry from every other rejection reason. */
-  sign('client.csr', 'expired-client.crt', 'ca.crt', 'ca.key', 'client.ext',
-    ['-not_before', '20200101000000Z', '-not_after', '20200102000000Z']);
+     isolates expiry from every other rejection reason.
+
+     Issued through `openssl ca` rather than `openssl x509 -req`: the latter
+     only learned -not_before/-not_after in OpenSSL 3.5, and GitHub's
+     ubuntu-latest runner still ships 3.0.x, where the option was rejected
+     outright and took the whole PKI (so every test in this file) down with
+     it. `openssl ca -startdate/-enddate` has existed since 1.x.
+     2026-08-23. See docs/ai/mistakes.md 2026-08-23-002. */
+  signWithValidity('client.csr', 'expired-client.crt', 'client.ext',
+    '20200101000000Z', '20200102000000Z');
 
   csr('rogue.key', 'rogue.csr', '/CN=rogue-client');
   sign('rogue.csr', 'rogue.crt', 'other-ca.crt', 'other-ca.key', 'client.ext', ['-days', '1']);

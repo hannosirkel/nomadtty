@@ -8,6 +8,12 @@ and this project's version scheme follows [Semantic Versioning](https://semver.o
 ## [Unreleased]
 
 ### Fixed
+- The mTLS test suite could not build its throwaway PKI on OpenSSL 3.0 (what
+  GitHub's `ubuntu-latest` runner ships), so every test in
+  `tests/specs/session-manager-tls.spec.js` failed on CI while passing on
+  newer local OpenSSL. The expired test certificate is now issued with
+  `openssl ca -startdate/-enddate` instead of `openssl x509`'s 3.5-only
+  `-not_before`/`-not_after`.
 - The Playwright suite no longer inherits a running NomadTTY service's
   environment. Running it from a NomadTTY-hosted terminal previously made
   the test server bind the live port and, with all-session management
