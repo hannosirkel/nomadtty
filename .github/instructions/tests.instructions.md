@@ -26,3 +26,7 @@ applyTo: "**"
 - `docker run --rm -p 18080:80 nomadtty-test` → open `http://localhost:18080`.
 
 ## Never claim done without stating what was verified.
+
+- Test helpers shelling out to a system CLI must use only options available in the
+  oldest supported version (CI's `ubuntu-latest` OpenSSL is 3.0.x, not the developer's
+  3.5+). See `docs/ai/mistakes.md` 2026-08-23-002.
