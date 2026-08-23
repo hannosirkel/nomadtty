@@ -63,6 +63,11 @@ also reverting `nginx/ttyd.conf`'s `proxy_pass` target to match.
   htpasswd file **must** be `chown root:www-data` (nginx's worker user on Debian/Ubuntu),
   not just root-owned, or every request 500s (`open() ... Permission denied` in the nginx
   error log) — found and fixed while implementing this; see `docs/ai/mistakes.md`.
+- The `NOMADTTY_BASIC_AUTH` password is hashed via `printf '%s\n' "$BA_PASS" | openssl
+  passwd -apr1 -stdin` into a checked `BA_HASH` variable — never as an argv word. A
+  password starting with `-` is otherwise parsed by openssl as an option, the empty result
+  is invisible to `set -euo pipefail` inside an argument substitution, and the install
+  "succeeds" with an unopenable auth realm. See `docs/ai/mistakes.md` 2026-08-23-001.
 - `install.sh`'s optional `NOMADTTY_TLS=certbot` runs `certbot --nginx` after nginx is
   already live serving the domain over HTTP (required for the HTTP-01 challenge) —
   failure must not abort the install (`if certbot ...; then ... else ...; fi`, never bare

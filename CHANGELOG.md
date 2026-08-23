@@ -8,6 +8,12 @@ and this project's version scheme follows [Semantic Versioning](https://semver.o
 ## [Unreleased]
 
 ### Fixed
+- The mTLS test suite could not build its throwaway PKI on OpenSSL 3.0 (what
+  GitHub's `ubuntu-latest` runner ships), so every test in
+  `tests/specs/session-manager-tls.spec.js` failed on CI while passing on
+  newer local OpenSSL. The expired test certificate is now issued with
+  `openssl ca -startdate/-enddate` instead of `openssl x509`'s 3.5-only
+  `-not_before`/`-not_after`.
 - The Playwright suite no longer inherits a running NomadTTY service's
   environment. Running it from a NomadTTY-hosted terminal previously made
   the test server bind the live port and, with all-session management
@@ -40,6 +46,11 @@ and this project's version scheme follows [Semantic Versioning](https://semver.o
   original licenses. See `docs/ai/decision-log.md` for the full rationale.
 
 ### Fixed
+- `install.sh`'s `NOMADTTY_BASIC_AUTH` wrote a hash-less htpasswd entry — locking
+  everyone out of the Basic Auth realm while still reporting a successful install —
+  whenever the password started with `-` (openssl parsed it as an option). The
+  password is now fed to `openssl passwd -apr1` on stdin, with an explicit failure
+  check; this also keeps it out of the host's `ps` output.
 - **Critical**: `install.sh` hard-crashed (`systemctl: command not found`, no
   fallback) on any host without systemd as PID 1 — a completely ordinary target
   for a one-command installer (containers, minimal cloud images). Found via a

@@ -256,7 +256,18 @@ if [ -n "$NOMADTTY_BASIC_AUTH" ]; then
     echo "==> Configuring Basic Auth..."
     BA_USER="${NOMADTTY_BASIC_AUTH%%:*}"
     BA_PASS="${NOMADTTY_BASIC_AUTH#*:}"
-    printf '%s:%s\n' "$BA_USER" "$(openssl passwd -apr1 "$BA_PASS")" > "$HTPASSWD_FILE"
+    # Feed the password on stdin, never as an argv word: a password starting
+    # with `-` (e.g. `-n`) is otherwise parsed by openssl as an option and the
+    # hash comes back empty, which the `user:password` format check above
+    # cannot catch and the old inline command substitution swallowed silently —
+    # writing a hash-less `admin:` line and reporting a successful install.
+    # 2026-08-23. -stdin also keeps the plaintext out of this host's ps output.
+    if ! BA_HASH="$(printf '%s\n' "$BA_PASS" | openssl passwd -apr1 -stdin)" ||
+       [ -z "$BA_HASH" ]; then
+        echo "ERROR: openssl could not hash NOMADTTY_BASIC_AUTH's password." >&2
+        exit 1
+    fi
+    printf '%s:%s\n' "$BA_USER" "$BA_HASH" > "$HTPASSWD_FILE"
     # nginx's worker process (www-data on Debian/Ubuntu) must be able to read
     # this file, or every request 500s (confirmed: root:root 640 makes nginx
     # log "open() ... failed (13: Permission denied)" and serve 500 instead

@@ -1,7 +1,72 @@
 # NomadTTY — Mistake Log
 <!-- canonical source of truth | newest entries first -->
-<!-- last updated: 2026-07-31 -->
+<!-- last updated: 2026-08-23 -->
 <!-- update immediately when a mistake is found; propagate lessons to engineering-rules.md -->
+
+---
+
+### [2026-08-23-002] The mTLS spec's PKI used `openssl x509 -not_before/-not_after`, options that only exist in OpenSSL 3.5+ — every test in the file failed on CI while passing locally
+- **Timestamp**: 2026-08-23 UTC
+- **Summary**: `tests/specs/session-manager-tls.spec.js`'s `createPki()` built its
+  expired client certificate with `openssl x509 -req ... -not_before 20200101000000Z
+  -not_after 20200102000000Z`. Those two options were added in OpenSSL 3.5 (2025).
+  GitHub's `ubuntu-latest` runner ships OpenSSL 3.0.x, which rejects them with
+  `x509: Use -help for summary.` — and because the failure happens inside `createPki()`,
+  called from `beforeAll`, it took down *both* describe blocks in the file, not just the
+  expired-certificate case: 3 failed, 9 never ran. The author's machine has OpenSSL 3.6,
+  so the suite was green locally and red on every PR.
+- **Root cause**: A test helper depended on a very recent option of an external CLI whose
+  version is set by the CI image, not by the repo. Nothing pins or checks that version,
+  and no local run could have revealed it.
+- **Affected files**: `tests/specs/session-manager-tls.spec.js`.
+- **Detection method**: The CI log named the exact failing argv. Reproduced with the
+  unmodified spec in `node:22-bookworm` (OpenSSL 3.0.20) — same error, same place — and
+  confirmed the fix in the same container.
+- **Correction**: Issue the expired certificate with `openssl ca -startdate/-enddate`
+  (present since OpenSSL 1.x) against a throwaway CA database/serial/config written into
+  the same temp dir. Verified on both OpenSSL 3.0.20 and 3.6.2: identical
+  `notBefore=Jan 1 00:00:00 2020 / notAfter=Jan 2 00:00:00 2020` window, valid client
+  cert still accepted (200), expired and rogue certs still rejected by the handshake.
+- **Prevention rule**: A test helper that shells out to a system CLI must stay within the
+  option set of the *oldest* version any supported environment ships — the CI runner's,
+  not the developer's. `openssl version` differs by years between a current
+  macOS/Homebrew box and `ubuntu-latest`. When a green local suite goes red on CI with a
+  usage error rather than an assertion failure, suspect a version skew in a shelled-out
+  tool first. And note the blast radius: an exception in `beforeAll` fails every test in
+  the file, so one unsupported option looks like a broad regression.
+
+### [2026-08-23-001] install.sh's `NOMADTTY_BASIC_AUTH` password went to `openssl passwd` as an argv word — a password starting with `-` silently produced a hash-less htpasswd line
+- **Timestamp**: 2026-08-23 UTC
+- **Summary**: `install.sh` validated `NOMADTTY_BASIC_AUTH` only as `user:password`
+  (`grep -qE '^[^:]+:.+$'`), then hashed the password with
+  `printf '%s:%s\n' "$BA_USER" "$(openssl passwd -apr1 "$BA_PASS")"`. Any password that
+  openssl reads as an option — `-n`, `-help`, `--`, anything leading with `-` — made
+  openssl exit 1 with `passwd: Unknown option: -n` on stderr, and the installer wrote
+  `admin:` (username, colon, empty hash) to `/etc/nginx/nomadtty.htpasswd` and reported a
+  successful install. The operator gets an nginx Basic Auth realm that no password opens.
+- **Root cause**: Two separate things, both needed for the silent failure:
+  (1) the format check validates the *shape* of the value, not whether it is safe as an
+  openssl argv word — a `user:password` string can be perfectly well-formed and still be
+  syntactically an option to the command it is passed to; (2) `set -euo pipefail` does not
+  abort on a command substitution used as an *argument* — only `printf`'s own exit status
+  counts, and `printf` happily prints the empty string it was handed.
+- **Affected files**: `install.sh` (the `NOMADTTY_BASIC_AUTH` htpasswd-generation step).
+- **Detection method**: Reproduced directly with `NOMADTTY_BASIC_AUTH='admin:-n'` against
+  the exact validation + hashing lines lifted out of `install.sh`: validation passed,
+  openssl printed its usage error, the script continued with exit status 0, and
+  `od -c` on the output file showed `a d m i n : \n` — the whole hash field missing.
+- **Correction**: Feed the password on stdin (`printf '%s\n' "$BA_PASS" | openssl passwd
+  -apr1 -stdin`), capture it into `BA_HASH` inside an `if !` guard, and abort with a clear
+  error if openssl fails or returns empty. Verified with `hunter2`, `-n`, `-help`, `--`,
+  and `p@ss w:rd$#`: every one now produces a hash that re-verifies against the same salt.
+  `-stdin` also keeps the plaintext password out of the host's `ps` output, which the
+  argv form leaked to every local user for the life of the call.
+- **Prevention rule**: Never pass operator-supplied data as a leading argv word to a
+  command that parses options there — use the command's stdin/`--`/`-in` form. And a
+  command substitution that produces a *value* (as opposed to being a whole command) is
+  invisible to `set -e`: assign it to a variable first, check the status and the emptiness
+  of the result, then use it. A format-validation regex that proves a value is well-shaped
+  proves nothing about whether the next tool will accept it as an argument.
 
 ---
 

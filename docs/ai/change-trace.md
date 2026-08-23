@@ -1,7 +1,46 @@
 # NomadTTY — Change Trace
 <!-- canonical source of truth | newest entries first -->
-<!-- last updated: 2026-08-07 -->
+<!-- last updated: 2026-08-23 -->
 <!-- add an entry for every notable change: what, why, affected areas, commit -->
+
+### [2026-08-23] mTLS spec: issue the expired test certificate with `openssl ca`, not `openssl x509 -not_before/-not_after`
+- **Timestamp**: 2026-08-23 UTC
+- **Change**: `tests/specs/session-manager-tls.spec.js`'s `createPki()` used
+  `openssl x509 -req -not_before/-not_after`, options that exist only in OpenSSL 3.5+.
+  GitHub's `ubuntu-latest` runner ships OpenSSL 3.0.x and rejected them, throwing inside
+  `beforeAll` and failing every test in the file (3 failed, 9 not run) on every PR while
+  the suite stayed green on the author's OpenSSL 3.6 machine. The expired certificate is
+  now issued via `openssl ca -startdate/-enddate` (available since OpenSSL 1.x) against a
+  throwaway CA database, serial file and config written into the same temp dir.
+- **Verified**: The unmodified spec's `createPki()` reproduces the exact CI error in
+  `node:22-bookworm` (OpenSSL 3.0.20); the fixed one builds the full PKI there and on
+  local OpenSSL 3.6.2, producing the same 2020-01-01/2020-01-02 window. A real Node
+  mTLS handshake against the generated PKI accepts the valid client certificate (200)
+  and rejects both the expired and the unrelated-CA one. The full Playwright suite was
+  not run locally (no `ttyd` on this machine) — CI on the PR is the check for that.
+- **Affected areas**: `tests/specs/session-manager-tls.spec.js`, `docs/ai/mistakes.md`,
+  `docs/ai/change-trace.md`, `CHANGELOG.md`, `.claude/rules/tests.md`,
+  `.github/instructions/tests.instructions.md`, `.agents/rules/tests.md`.
+
+### [2026-08-23] install.sh: hash the Basic Auth password via `openssl passwd -stdin`, not as an argv word
+- **Timestamp**: 2026-08-23 UTC
+- **Change**: `NOMADTTY_BASIC_AUTH`'s password was passed to `openssl passwd -apr1` as a
+  command-line argument inside an inline command substitution. A password starting with
+  `-` is parsed by openssl as an option, so the hash came back empty — and because a
+  failed command substitution used as a `printf` *argument* is invisible to
+  `set -euo pipefail`, the installer wrote a hash-less `admin:` line to the htpasswd file
+  and reported success, leaving an nginx auth realm no password could open. The password
+  now goes in on stdin (`printf '%s\n' "$BA_PASS" | openssl passwd -apr1 -stdin`) into a
+  `BA_HASH` variable, guarded by an `if !` that aborts with a clear error on openssl
+  failure or an empty result. Side benefit: the plaintext password no longer appears in
+  the host's `ps` output.
+- **Verified**: Reproduced the original silent corruption (`admin:-n` → `od -c` shows
+  `a d m i n : \n`, script exit 0); the fixed block hashes `hunter2`, `-n`, `-help`, `--`
+  and `p@ss w:rd$#` correctly, each re-verifying against its own salt.
+  `shellcheck install.sh` clean (run via `koalaman/shellcheck:stable`).
+- **Affected areas**: `install.sh`, `docs/ai/mistakes.md`, `docs/ai/change-trace.md`,
+  `CHANGELOG.md`, `.claude/rules/infra.md`, `.github/instructions/infra.instructions.md`,
+  `.agents/rules/infra.md`.
 
 ### [2026-08-07] Test suite no longer inherits a running service's configuration
 - **Change**: `tests/helpers/env.js` gained `isolatedEnv()`, which strips every

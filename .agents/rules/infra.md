@@ -22,3 +22,7 @@
 ## install.sh
 - `set -euo pipefail`. Root check at top. `curl -fsSL` for remote fetches.
 - `shellcheck install.sh` must pass.
+- `NOMADTTY_BASIC_AUTH`'s password must be hashed with `openssl passwd -apr1 -stdin`
+  (password on stdin, result checked), never passed as an argv word — a password
+  starting with `-` is read as an option and silently yields an empty hash.
+  See `docs/ai/mistakes.md` 2026-08-23-001.
