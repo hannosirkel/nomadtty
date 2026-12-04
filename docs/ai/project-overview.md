@@ -34,7 +34,7 @@ Dockerfile/install.sh still ran raw ttyd on the old port) meant every `docker ru
 | **@modelcontextprotocol/sdk** | MCP "Streamable HTTP" transport + protocol | npm (MIT) |
 | **zod** | Input schema validation for MCP tools | npm (MIT) |
 | **certbot** (optional) | Let's Encrypt TLS via `install.sh`'s `NOMADTTY_TLS=certbot` (bare-metal only) | apt: `certbot`, `python3-certbot-nginx` |
-| **Docker** | Packaging (`alpine:3.20` base — switched from `ubuntu:26.04` 2026-07-30, ~4x smaller image, see decision-log) | multi-arch: amd64/arm64 |
+| **Docker** | Packaging (`alpine:3.25` base, bumped from 3.20 on 2026-12-04 — switched from `ubuntu:26.04` 2026-07-30, ~4x smaller image, see decision-log) | multi-arch: amd64/arm64 |
 | **systemd** | Service management (non-Docker installs) | system |
 
 `src/kb.js` remains raw JavaScript with zero runtime dependencies — no bundler,
@@ -132,7 +132,7 @@ of auth as a side effect.
 src/kb.js                  — mobile keyboard toolbar (core innovation, ~260 lines vanilla JS)
 nginx/ttyd.conf            — nginx vhost: reverse-proxies to the Session Manager; default rate limit
 systemd/nomadtty.service   — template unit for the Session Manager + MCP backend (substituted by install.sh)
-Dockerfile                 — multi-arch Docker image (alpine:3.20), runs server/main.js
+Dockerfile                 — multi-arch Docker image (alpine:3.25), runs server/main.js
 docker-compose.yml         — single-service compose deployment
 docker-entrypoint.sh       — starts nginx (bg), auto-generates MCP_AUTH_TOKEN, execs node server/main.js
 install.sh                 — curl-pipe installer for Debian/Ubuntu; installs the full backend + optional TLS/Basic Auth

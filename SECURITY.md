@@ -42,7 +42,7 @@ released and you will be credited in the release notes unless you prefer otherwi
 
 GitHub Dependabot is configured (`.github/dependabot.yml`) to scan:
 
-- **Docker** — the `alpine:3.20` base image and any apk-pinned versions
+- **Docker** — the `alpine:3.25` base image and any apk-pinned versions
 - **GitHub Actions** — workflow action versions in `.github/workflows/`
 
 Dependabot raises automated PRs when new versions or CVE patches are available.
