@@ -7,6 +7,11 @@ and this project's version scheme follows [Semantic Versioning](https://semver.o
 
 ## [Unreleased]
 
+### Changed
+- The Docker image is built on `alpine:3.25` (was `alpine:3.20`), so it now runs
+  Node.js 26. CI tests on Node 26 (was 22), and every GitHub Action is pinned to
+  a commit SHA.
+
 ### Fixed
 - The mTLS test suite could not build its throwaway PKI on OpenSSL 3.0 (what
   GitHub's `ubuntu-latest` runner ships), so every test in

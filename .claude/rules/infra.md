@@ -15,7 +15,7 @@ while nothing ran it. Do not reintroduce a raw-ttyd-only Docker/install.sh path 
 also reverting `nginx/ttyd.conf`'s `proxy_pass` target to match.
 
 ## Dockerfile rules
-- Base: `alpine:3.20` (switched from `ubuntu:26.04` on 2026-07-30 — see
+- Base: `alpine:3.25` (bumped from `alpine:3.20` on 2026-12-04; switched from `ubuntu:26.04` on 2026-07-30 — see
   `docs/ai/decision-log.md`'s matching entry and `docs/ai/mistakes.md` 2026-07-30-004:
   the original 2026-06-20 "alpine has no ttyd apt package" rationale was actually
   incorrect even at the time — `ttyd`/`nodejs`/`npm`/`nginx`/`tmux` are all in Alpine's

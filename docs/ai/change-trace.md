@@ -1,7 +1,24 @@
 # NomadTTY — Change Trace
 <!-- canonical source of truth | newest entries first -->
-<!-- last updated: 2026-08-23 -->
+<!-- last updated: 2026-12-04 -->
 <!-- add an entry for every notable change: what, why, affected areas, commit -->
+
+### [2026-12-04] Base image alpine:3.20 -> 3.25; CI on Node 26 with SHA-pinned actions
+- **Timestamp**: 2026-12-04 UTC
+- **Change**: `Dockerfile` now builds `FROM alpine:3.25` (was 3.20). That brings
+  nodejs 26.13.1, ttyd 1.7.7, tmux 3.8 and nginx 1.30.8. CI's Playwright job runs on
+  Node 26 (was 22) with `actions/setup-node` v7.2.0 and `actions/upload-artifact` v7.0.2
+  (both were v4). Every action in `ci.yml` and `publish.yml` is pinned to a full commit
+  SHA, with the version in a comment on the line above, per the architecture security
+  standard. Checkout steps gained a `name:` so the comment sits inside the step.
+- **Verified**: `podman build` of the new Dockerfile succeeds. The container serves the
+  UI (200), and `nginx -t` passes inside it. The MCP endpoint rejects an unauthenticated
+  request (401). `POST /api/sessions` spawns a real tmux session and ttyd process, and
+  `DELETE` closes it. `shellcheck` is clean on both scripts. The Playwright suite runs in CI.
+  It was not run locally, because this machine hosts a live NomadTTY.
+- **Affected areas**: `Dockerfile`, `.github/workflows/ci.yml`,
+  `.github/workflows/publish.yml`, `SECURITY.md`, `.claude/rules/infra.md`,
+  `docs/ai/project-overview.md`, `docs/ai/change-trace.md`, `CHANGELOG.md`.
 
 ### [2026-08-23] mTLS spec: issue the expired test certificate with `openssl ca`, not `openssl x509 -not_before/-not_after`
 - **Timestamp**: 2026-08-23 UTC
