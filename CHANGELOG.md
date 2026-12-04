@@ -8,6 +8,9 @@ and this project's version scheme follows [Semantic Versioning](https://semver.o
 ## [Unreleased]
 
 ### Changed
+- Dependencies updated: `@modelcontextprotocol/sdk` 1.32.2 (was 1.30.0), `zod`
+  4.6.7 (was 4.4.3; the range now requires zod 4), and `playwright` /
+  `@playwright/test` 1.65.2 (were 1.62.0).
 - The Docker image is built on `alpine:3.25` (was `alpine:3.20`), so it now runs
   Node.js 26. CI tests on Node 26 (was 22), and every GitHub Action is pinned to
   a commit SHA.

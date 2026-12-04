@@ -3,6 +3,19 @@
 <!-- last updated: 2026-12-04 -->
 <!-- add an entry for every notable change: what, why, affected areas, commit -->
 
+### [2026-12-04] Dependencies: MCP SDK 1.32.2, zod 4.6.7, Playwright 1.65.2
+- **Timestamp**: 2026-12-04 UTC
+- **Change**: `@modelcontextprotocol/sdk` 1.30.0 -> 1.32.2, `zod` 4.4.3 -> 4.6.7 (the
+  `package.json` range moves from `^3.25.0 || ^4.0.0` to `^4.6.7`; the lockfile already
+  resolved zod 4), `playwright` 1.62.0 -> 1.65.2 and `tests/`'s `@playwright/test`
+  1.62.0 -> 1.65.2. The SDK's 1.31/1.32 upgrade notes concern HTTP client transports,
+  client OAuth providers and two opt-in server options; NomadTTY's server uses none of them.
+- **Verified**: the Playwright suite ran in a `mcr.microsoft.com/playwright:v1.65.2-noble`
+  container with ttyd and tmux, not on this host, which runs a live NomadTTY. `shellcheck`
+  is clean on both scripts, and the Docker image builds.
+- **Affected areas**: `package.json`, `package-lock.json`, `tests/package.json`,
+  `tests/package-lock.json`, `CHANGELOG.md`, `docs/ai/change-trace.md`.
+
 ### [2026-12-04] Base image alpine:3.20 -> 3.25; CI on Node 26 with SHA-pinned actions
 - **Timestamp**: 2026-12-04 UTC
 - **Change**: `Dockerfile` now builds `FROM alpine:3.25` (was 3.20). That brings
